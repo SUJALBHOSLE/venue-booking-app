@@ -10,7 +10,7 @@ import {
   Utensils, Music, Monitor, Camera, Lightbulb, MapPin, CalendarClock, PenTool, 
   Calendar, Clock, ShieldCheck, CheckCircle2, XCircle, Download, Search, 
   Edit3, FileText, ChevronRight, Sparkles, Filter, Info, UserCheck, Award, ArrowRight, Building2,
-  BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check
+  BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check, Upload
 } from 'lucide-react';
 import moment from 'moment';
 import { generateGatePass } from '@/utils/generatePDF';

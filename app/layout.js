@@ -385,22 +385,6 @@ export default function RootLayout({ children }) {
                 <span>Sign in with Microsoft 365</span>
               </button>
 
-              {/* Campus Feature Highlights */}
-              <div className="grid grid-cols-3 gap-2 pt-2 text-center text-[10px] font-bold text-stone-300">
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
-                  <span className="block text-sm mb-1">🏛️</span>
-                  <span>Venue Capacities</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
-                  <span className="block text-sm mb-1">⚡</span>
-                  <span>Conflict Guard</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
-                  <span className="block text-sm mb-1">🎥</span>
-                  <span>Live Streams</span>
-                </div>
-              </div>
-
               {/* Offline / Emergency Direct Login (Subtle Accordion) */}
               <div className="pt-2">
                 <button
