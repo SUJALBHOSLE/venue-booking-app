@@ -67,6 +67,61 @@ const REQUIREMENTS = [
   { id: 'food', label: 'Catering & High Tea Arrangement', icon: <Utensils size={14}/>, hasDetails: true, category: 'Hospitality' }
 ];
 
+const INITIAL_REQUIREMENTS_CATALOG = [
+  {
+    id: "cat-audio",
+    title: "Audio & Sound Systems",
+    color: "blue",
+    description: "High-fidelity line array speakers, wireless lapel & handheld microphones, and digital audio mixers.",
+    items: [
+      "Wireless Handheld Mics (Up to 6)",
+      "Collar & Headset Lapel Mics",
+      "Podium Dedicated Gooseneck Mic",
+      "Digital Audio Master Mixer",
+      "Line-Array Surround Acoustic Speakers"
+    ]
+  },
+  {
+    id: "cat-visual",
+    title: "Visual & Display Systems",
+    color: "orange",
+    description: "High-lumens laser projectors, LED backdrop screens, presentation clickers, and stage monitors.",
+    items: [
+      "1080p / 4K Laser Projectors",
+      "Stage LED Backdrop Video Wall",
+      "Wireless Presentation Clickers",
+      "Stage Confidence Monitors",
+      "HDMI / Wireless Cast Hookups"
+    ]
+  },
+  {
+    id: "cat-media",
+    title: "Media & Live Streaming",
+    color: "emerald",
+    description: "Professional multi-cam video recording, YouTube / MS Teams live streaming, and official photography.",
+    items: [
+      "Multi-Cam 4K Video Setup",
+      "Live Streaming to YouTube / MS Teams",
+      "Official Event Photography",
+      "Post-Event Edited Highlight Reel",
+      "Studio Stage Focus Lighting"
+    ]
+  },
+  {
+    id: "cat-hospitality",
+    title: "Catering & Protocol Setup",
+    color: "amber",
+    description: "Executive high-tea catering, VIP guest hospitality lounge, floral bouquets, and registration counters.",
+    items: [
+      "Inauguration Lamp & Stage Samai",
+      "Faculty & VIP Dining Arrangement",
+      "Registration Desk with Barcode Check-in",
+      "Stage Memento & Certificate Tables",
+      "Executive Drinking Water Stations"
+    ]
+  }
+];
+
 const INITIAL_MOCK_BOOKINGS = [
   {
     id: "vdt-req-001",
@@ -213,6 +268,13 @@ export default function RequisitionPortal() {
   const [adminNewVenueImageUrl, setAdminNewVenueImageUrl] = useState('');
   const [adminNewVenueTechString, setAdminNewVenueTechString] = useState('HD Projector, Smart Audio, Air Conditioned');
 
+  // Admin Tab & Requirements Catalog Manager State
+  const [requirementsCatalog, setRequirementsCatalog] = useState(INITIAL_REQUIREMENTS_CATALOG);
+  const [adminSelectedCatId, setAdminSelectedCatId] = useState('cat-audio');
+  const [adminCatTitleInput, setAdminCatTitleInput] = useState('');
+  const [adminCatDescInput, setAdminCatDescInput] = useState('');
+  const [adminNewCatItemInput, setAdminNewCatItemInput] = useState('');
+
   // Theme State
   const [theme, setTheme] = useState('dark');
 
@@ -312,6 +374,17 @@ export default function RequisitionPortal() {
       }
     } catch(e) {}
 
+    // Load custom persisted requirements catalog
+    try {
+      const savedCatalog = localStorage.getItem('vdt_requirements_catalog');
+      if (savedCatalog) {
+        const parsedCat = JSON.parse(savedCatalog);
+        if (Array.isArray(parsedCat) && parsedCat.length > 0) {
+          setRequirementsCatalog(parsedCat);
+        }
+      }
+    } catch(e) {}
+
     const savedTheme = localStorage.getItem('theme') || 'dark';
     setTheme(savedTheme);
     if (typeof document !== 'undefined') {
@@ -337,6 +410,43 @@ export default function RequisitionPortal() {
     } catch (e) {
       console.error("Error saving venues:", e);
     }
+  };
+
+  const saveRequirementsCatalog = (updatedCat) => {
+    setRequirementsCatalog(updatedCat);
+    try {
+      localStorage.setItem('vdt_requirements_catalog', JSON.stringify(updatedCat));
+    } catch(e) {
+      console.error("Error saving requirements catalog:", e);
+    }
+  };
+
+  // Direct venue image file uploader handler for existing venues
+  const handleAdminVenueImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) return alert("⚠️ Image exceeds 15MB limit.");
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target.result;
+      setAdminImageUrlInput(base64);
+      const updated = venues.map(v => v.id === adminSelectedVenueId ? { ...v, imageUrl: base64 } : v);
+      saveVenues(updated);
+      alert("✅ New venue image uploaded and applied across all portal cards!");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Direct venue image file uploader handler for new venue creation
+  const handleAdminNewVenueImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) return alert("⚠️ Image exceeds 15MB limit.");
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setAdminNewVenueImageUrl(event.target.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   const fetchBookingsFromDatabase = async () => {
@@ -1777,54 +1887,48 @@ Your department moderator reviews the requisition first, then forwards it to the
 
             {/* Catalog Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl hover:border-orange-500/40 transition-all">
-                <div className="bg-blue-500/20 text-blue-400 p-3 rounded-2xl w-fit mb-4 border border-blue-500/30">
-                  <Mic size={24}/>
-                </div>
-                <h3 className="text-base font-black text-white uppercase tracking-wider mb-2">Audio & Sound Systems</h3>
-                <p className="text-xs text-stone-400 mb-4 leading-relaxed">
-                  High-fidelity line array speakers, wireless lapel & handheld microphones, and digital audio recorders.
-                </p>
-                <ul className="text-xs text-stone-300 space-y-2 border-t border-stone-800 pt-4">
-                  <li className="flex items-center gap-2">• Wireless Handheld Mics (Up to 6)</li>
-                  <li className="flex items-center gap-2">• Collar & Headset Lapel Mics</li>
-                  <li className="flex items-center gap-2">• Podium Dedicated Gooseneck Mic</li>
-                  <li className="flex items-center gap-2">• Digital Audio Master Mixer</li>
-                </ul>
-              </div>
+              {requirementsCatalog.map((cat) => (
+                <div key={cat.id} className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl hover:border-orange-500/40 transition-all flex flex-col justify-between">
+                  <div>
+                    <div className={`p-3 rounded-2xl w-fit mb-4 border ${
+                      cat.color === 'orange' ? 'bg-orange-500/20 text-orange-400 border-orange-500/30' :
+                      cat.color === 'emerald' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
+                      cat.color === 'amber' ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' :
+                      'bg-blue-500/20 text-blue-400 border-blue-500/30'
+                    }`}>
+                      {cat.color === 'orange' ? <Monitor size={24}/> :
+                       cat.color === 'emerald' ? <Video size={24}/> :
+                       cat.color === 'amber' ? <Utensils size={24}/> :
+                       <Mic size={24}/>}
+                    </div>
+                    <h3 className="text-base font-black text-white uppercase tracking-wider mb-2">{cat.title}</h3>
+                    <p className="text-xs text-stone-400 mb-4 leading-relaxed">
+                      {cat.description}
+                    </p>
+                    <ul className="text-xs text-stone-300 space-y-2 border-t border-stone-800 pt-4">
+                      {cat.items.map((item, idx) => (
+                        <li key={idx} className="flex items-center gap-2">• {item}</li>
+                      ))}
+                    </ul>
+                  </div>
 
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl hover:border-orange-500/40 transition-all">
-                <div className="bg-orange-500/20 text-orange-400 p-3 rounded-2xl w-fit mb-4 border border-orange-500/30">
-                  <Monitor size={24}/>
+                  {userRole === 'admin' && (
+                    <div className="pt-4 mt-4 border-t border-stone-800/80">
+                      <button 
+                        onClick={() => {
+                          setAdminSelectedCatId(cat.id);
+                          setAdminCatTitleInput(cat.title);
+                          setAdminCatDescInput(cat.description);
+                          setActiveTab('admin');
+                        }}
+                        className="w-full py-2 bg-stone-900 hover:bg-stone-800 text-orange-400 border border-orange-500/30 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Edit3 size={12}/> Edit "{cat.title}" in Admin Console
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <h3 className="text-base font-black text-white uppercase tracking-wider mb-2">Visual & Display Systems</h3>
-                <p className="text-xs text-stone-400 mb-4 leading-relaxed">
-                  High-lumens laser projectors, LED backdrop screens, presentation Clickers, and dual monitor setup.
-                </p>
-                <ul className="text-xs text-stone-300 space-y-2 border-t border-stone-800 pt-4">
-                  <li className="flex items-center gap-2">• 1080p / 4K Laser Projectors</li>
-                  <li className="flex items-center gap-2">• Stage LED Backdrop Video Wall</li>
-                  <li className="flex items-center gap-2">• Wireless Presentation Clickers</li>
-                  <li className="flex items-center gap-2">• Stage Confidence Monitors</li>
-                </ul>
-              </div>
-
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl hover:border-orange-500/40 transition-all">
-                <div className="bg-emerald-500/20 text-emerald-400 p-3 rounded-2xl w-fit mb-4 border border-emerald-500/30">
-                  <Video size={24}/>
-                </div>
-                <h3 className="text-base font-black text-white uppercase tracking-wider mb-2">Media & Live Streaming</h3>
-                <p className="text-xs text-stone-400 mb-4 leading-relaxed">
-                  Professional multi-cam video recording, YouTube/Teams live streaming, and official photographer setup.
-                </p>
-                <ul className="text-xs text-stone-300 space-y-2 border-t border-stone-800 pt-4">
-                  <li className="flex items-center gap-2">• Multi-Cam 4K Video Setup</li>
-                  <li className="flex items-center gap-2">• Live Streaming to YouTube / MS Teams</li>
-                  <li className="flex items-center gap-2">• Official Event Photography</li>
-                  <li className="flex items-center gap-2">• Post-Event Edited Highlight Reel</li>
-                </ul>
-              </div>
+              ))}
             </div>
           </div>
         )}
@@ -2591,15 +2695,22 @@ Your department moderator reviews the requisition first, then forwards it to the
                     />
                   </div>
 
+                  {/* Photo Upload / URL for New Venue */}
                   <div>
-                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Location Image URL</label>
-                    <input 
-                      type="url" 
-                      value={adminNewVenueImageUrl} 
-                      onChange={(e) => setAdminNewVenueImageUrl(e.target.value)} 
-                      placeholder="https://images.unsplash.com/..." 
-                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
-                    />
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Venue Photo (Upload or URL)</label>
+                    <div className="flex gap-2">
+                      <label className="px-3 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 rounded-xl text-[10px] font-bold cursor-pointer shrink-0 flex items-center gap-1">
+                        <Upload size={12}/> File
+                        <input type="file" accept="image/*" onChange={handleAdminNewVenueImageUpload} className="hidden" />
+                      </label>
+                      <input 
+                        type="url" 
+                        value={adminNewVenueImageUrl} 
+                        onChange={(e) => setAdminNewVenueImageUrl(e.target.value)} 
+                        placeholder="https://..." 
+                        className={`flex-1 p-2 rounded-xl text-xs outline-none border font-semibold truncate ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      />
+                    </div>
                   </div>
 
                   <div className="sm:col-span-2 lg:col-span-3">
@@ -2624,13 +2735,13 @@ Your department moderator reviews the requisition first, then forwards it to the
                 </div>
               </form>
 
-              {/* Form B: EDIT / REMOVE EXISTING VENUES */}
+              {/* Form B: EDIT / REMOVE EXISTING VENUES & DIRECT IMAGE REPLACEMENT */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 
                 {/* Select Venue to Edit */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className={`text-[11px] font-bold uppercase ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Select Venue to Edit or Remove</label>
+                    <label className={`text-[11px] font-bold uppercase ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Select Venue to Edit or Replace Photo</label>
                     <button 
                       type="button" 
                       onClick={() => {
@@ -2688,7 +2799,7 @@ Your department moderator reviews the requisition first, then forwards it to the
                     </div>
                   </div>
 
-                  {/* Location & Image Inputs */}
+                  {/* Location & Image Inputs with Direct File Upload */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                     <div>
                       <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Building & Floor</label>
@@ -2701,14 +2812,23 @@ Your department moderator reviews the requisition first, then forwards it to the
                     </div>
 
                     <div>
-                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Image Photo URL</label>
-                      <input 
-                        type="url" 
-                        value={adminImageUrlInput} 
-                        onChange={(e) => setAdminImageUrlInput(e.target.value)} 
-                        className={`w-full p-2.5 rounded-xl text-xs font-semibold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`} 
-                      />
+                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Upload New Photo File</label>
+                      <label className="w-full py-2.5 px-3 bg-stone-800 hover:bg-stone-700 text-orange-400 border border-orange-500/40 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-sm">
+                        <Upload size={14}/> <span>Choose New Image</span>
+                        <input type="file" accept="image/*" onChange={handleAdminVenueImageUpload} className="hidden" />
+                      </label>
                     </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Or Image URL Link</label>
+                    <input 
+                      type="url" 
+                      value={adminImageUrlInput} 
+                      onChange={(e) => setAdminImageUrlInput(e.target.value)} 
+                      placeholder="https://images.unsplash.com/..." 
+                      className={`w-full p-2.5 rounded-xl text-xs font-semibold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`} 
+                    />
                   </div>
 
                   <button 
@@ -2719,10 +2839,10 @@ Your department moderator reviews the requisition first, then forwards it to the
                   </button>
                 </div>
 
-                {/* Tech Equipment Specs Editor */}
-                <div className="bg-stone-900/60 p-5 rounded-2xl border border-stone-800 space-y-3">
+                {/* Tech Equipment Specs & Venue Photo Preview */}
+                <div className="bg-stone-900/60 p-5 rounded-2xl border border-stone-800 space-y-4">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-stone-400 uppercase block">Installed Tech & AV Equipment Specs</label>
+                    <label className="text-[11px] font-bold text-stone-400 uppercase block">Current Venue Photo & Tech Specs</label>
                     {venues.find(v => v.id === adminSelectedVenueId)?.imageUrl && (
                       <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
                         <CheckCircle2 size={11}/> Photo Active
@@ -2730,25 +2850,33 @@ Your department moderator reviews the requisition first, then forwards it to the
                     )}
                   </div>
 
-                  {/* Selected Venue Image Thumbnail */}
-                  {venues.find(v => v.id === adminSelectedVenueId)?.imageUrl && (
-                    <div className="h-28 w-full rounded-xl overflow-hidden border border-stone-700 relative">
+                  {/* Selected Venue Image Thumbnail Preview */}
+                  {venues.find(v => v.id === adminSelectedVenueId)?.imageUrl ? (
+                    <div className="h-32 w-full rounded-2xl overflow-hidden border border-stone-700 relative shadow-md">
                       <img src={venues.find(v => v.id === adminSelectedVenueId)?.imageUrl} alt="Venue Preview" className="w-full h-full object-cover"/>
+                      <span className="absolute bottom-2 left-2 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] font-black text-amber-400">
+                        {venues.find(v => v.id === adminSelectedVenueId)?.name}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="h-32 w-full rounded-2xl border border-dashed border-stone-700 flex flex-col items-center justify-center text-stone-500 text-xs gap-1">
+                      <Camera size={20}/>
+                      <span>No image set. Upload a photo file above.</span>
                     </div>
                   )}
                   
-                  <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto custom-scrollbar">
+                  <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto custom-scrollbar">
                     {venues.find(v => v.id === adminSelectedVenueId)?.tech.map((t, idx) => (
                       <span key={idx} className="bg-stone-950 border border-stone-700 text-stone-200 text-xs px-3 py-1 rounded-xl flex items-center gap-2 font-bold">
                         {t}
-                        <button type="button" onClick={() => handleRemoveTechFromAdminVenue(t)} className="text-red-400 hover:text-red-300">
+                        <button type="button" onClick={() => handleRemoveTechFromAdminVenue(t)} className="text-red-400 hover:text-red-300 cursor-pointer">
                           <Trash2 size={12}/>
                         </button>
                       </span>
                     ))}
                   </div>
 
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex gap-2 pt-1">
                     <input 
                       type="text" 
                       value={adminNewTechInput} 
@@ -2757,6 +2885,130 @@ Your department moderator reviews the requisition first, then forwards it to the
                       className="flex-1 bg-stone-950 border border-stone-700 px-3 py-2.5 rounded-xl text-xs text-white outline-none" 
                     />
                     <button onClick={handleAddTechToAdminVenue} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1 cursor-pointer">
+                      <Plus size={14}/> Add
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            {/* Section 4: ADMIN TAB DETAILS & SPECIFIC REQUIREMENTS CATALOG MANAGER */}
+            <div className={`border rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 ${theme === 'light' ? 'bg-amber-100/90 border-amber-300' : 'bg-stone-950/80 border-stone-800'}`}>
+              <div className="border-b border-amber-500/20 pb-4">
+                <h3 className={`text-base font-black uppercase tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-amber-950' : 'text-amber-400'}`}>
+                  <Sliders size={20}/> Admin Control: Specific Requirements Catalog & Tab Details Editor
+                </h3>
+                <p className={`text-xs mt-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
+                  Customize the categories, equipment specifications, and descriptions shown in Tab 3 (Specific Requirements Catalog).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                {/* Select & Edit Category Details */}
+                <div className="space-y-4">
+                  <div>
+                    <label className={`text-[11px] font-bold uppercase block mb-1.5 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Select Tab Category to Edit</label>
+                    <select 
+                      value={adminSelectedCatId} 
+                      onChange={(e) => {
+                        setAdminSelectedCatId(e.target.value);
+                        const target = requirementsCatalog.find(c => c.id === e.target.value);
+                        if (target) {
+                          setAdminCatTitleInput(target.title);
+                          setAdminCatDescInput(target.description);
+                        }
+                      }}
+                      className={`w-full p-3 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
+                    >
+                      {requirementsCatalog.map(cat => (
+                        <option key={cat.id} value={cat.id}>{cat.title} ({cat.items.length} items)</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Category Title</label>
+                    <input 
+                      type="text" 
+                      value={adminCatTitleInput || requirementsCatalog.find(c => c.id === adminSelectedCatId)?.title || ''} 
+                      onChange={(e) => setAdminCatTitleInput(e.target.value)} 
+                      className={`w-full p-3 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Category Description / Subtitle</label>
+                    <textarea 
+                      rows={3}
+                      value={adminCatDescInput || requirementsCatalog.find(c => c.id === adminSelectedCatId)?.description || ''} 
+                      onChange={(e) => setAdminCatDescInput(e.target.value)} 
+                      className={`w-full p-3 rounded-xl text-xs font-medium outline-none border custom-scrollbar ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <button 
+                    onClick={() => {
+                      const updated = requirementsCatalog.map(c => c.id === adminSelectedCatId ? {
+                        ...c,
+                        title: adminCatTitleInput.trim() || c.title,
+                        description: adminCatDescInput.trim() || c.description
+                      } : c);
+                      saveRequirementsCatalog(updated);
+                      alert("✅ Category details saved and updated across Tab 3!");
+                    }} 
+                    className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Check size={16}/> Save Category Title & Description
+                  </button>
+                </div>
+
+                {/* Items & Equipment Specs for this Category */}
+                <div className="bg-stone-900/60 p-5 rounded-2xl border border-stone-800 space-y-4">
+                  <label className="text-[11px] font-bold text-stone-400 uppercase block">Equipment & Specification Items</label>
+                  
+                  <div className="flex flex-col gap-2 max-h-48 overflow-y-auto custom-scrollbar">
+                    {requirementsCatalog.find(c => c.id === adminSelectedCatId)?.items.map((item, idx) => (
+                      <div key={idx} className="bg-stone-950 border border-stone-800 p-2.5 rounded-xl text-xs text-stone-200 flex items-center justify-between gap-2 font-medium">
+                        <span>• {item}</span>
+                        <button 
+                          type="button" 
+                          onClick={() => {
+                            const updated = requirementsCatalog.map(c => c.id === adminSelectedCatId ? {
+                              ...c,
+                              items: c.items.filter((_, i) => i !== idx)
+                            } : c);
+                            saveRequirementsCatalog(updated);
+                          }} 
+                          className="text-red-400 hover:text-red-300 shrink-0 cursor-pointer"
+                        >
+                          <Trash2 size={13}/>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-2 pt-2 border-t border-stone-800">
+                    <input 
+                      type="text" 
+                      value={adminNewCatItemInput} 
+                      onChange={(e) => setAdminNewCatItemInput(e.target.value)} 
+                      placeholder="Add new equipment (e.g. Wireless Clicker)..." 
+                      className="flex-1 bg-stone-950 border border-stone-700 px-3 py-2.5 rounded-xl text-xs text-white outline-none" 
+                    />
+                    <button 
+                      onClick={() => {
+                        if (!adminNewCatItemInput.trim()) return;
+                        const updated = requirementsCatalog.map(c => c.id === adminSelectedCatId ? {
+                          ...c,
+                          items: [...c.items, adminNewCatItemInput.trim()]
+                        } : c);
+                        saveRequirementsCatalog(updated);
+                        setAdminNewCatItemInput('');
+                      }} 
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1 cursor-pointer"
+                    >
                       <Plus size={14}/> Add
                     </button>
                   </div>
