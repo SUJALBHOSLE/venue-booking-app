@@ -29,40 +29,23 @@ const TIME_SLOTS = ["07:00 AM", "07:30 AM", "08:00 AM", "08:30 AM", "09:00 AM", 
 
 const INSTITUTES = ["VDT", "VSIT", "VIT", "VPT", "VSB", "VCP", "VIIE"];
 
-// Default Campus Venues Database with Seating Capacities & Installed Tech
+// Default Campus Venues Database with Seating Capacities, Location Images & Installed Tech
 const INITIAL_VENUES_DATABASE = [
-  { id: "v1", name: "Auditorium", capacity: 300, status: "Available", tech: ["Laser Projector", "Line Array Sound", "Stage Focus Lights", "LED Backdrop Wall", "Air Conditioned"] },
-  { id: "v2", name: "Board Room (7th Floor)", capacity: 25, status: "Available", tech: ["Dual TV Displays", "Executive Conference Mic System", "Video Conferencing", "Air Conditioned"] },
-  { id: "v3", name: "Meeting Room (7th Floor)", capacity: 15, status: "Available", tech: ["HD Display TV", "Podium Mic", "Air Conditioned"] },
-  { id: "v4", name: "6th Floor Activity Area", capacity: 200, status: "Available", tech: ["PA System", "Mobile Projectors", "Flexible Stage Deck"] },
-  { id: "v5", name: "M-101", capacity: 70, status: "Available", tech: ["HD Projector", "Smart Audio", "Whiteboard"] },
-  { id: "v6", name: "M-501", capacity: 80, status: "Available", tech: ["Laser Projector", "Podium Mic", "Air Conditioned"] },
-  { id: "v7", name: "M-413", capacity: 60, status: "Available", tech: ["HD Projector", "Smart Audio"] },
-  { id: "v8", name: "B-105", capacity: 60, status: "Available", tech: ["HD Projector", "Whiteboard"] },
-  { id: "v9", name: "D-305", capacity: 65, status: "Available", tech: ["HD Projector", "Mic System"] },
-  { id: "v10", name: "A-302", capacity: 70, status: "Available", tech: ["HD Projector", "Smart Board"] },
-  { id: "v11", name: "Y Block Seminar Hall", capacity: 150, status: "Available", tech: ["HD Projector", "Wireless Mics", "Stage Lights", "Air Conditioned"] },
-  { id: "v12", name: "VP Seminar Hall", capacity: 180, status: "Available", tech: ["Laser Projector", "Dolby Audio", "Stage Lighting", "Air Conditioned"] },
-  { id: "v13", name: "VIT Amphitheatre", capacity: 500, status: "Available", tech: ["Open Air Acoustic Setup", "High Power Focus Lights", "Mobile PA System"] },
-  { id: "v14", name: "A Block Entrance Amphi", capacity: 250, status: "Available", tech: ["Open Air Seating", "PA Audio Connections"] },
-  { id: "v15", name: "VIT Gate 1 Plaza", capacity: 350, status: "Available", tech: ["Outdoor Open Ground", "High Electrical Power Points"] },
-  { id: "v16", name: "VIT Gate 2 Amphi", capacity: 300, status: "Available", tech: ["Step Amphitheatre", "Outdoor Lighting"] },
-  { id: "v17", name: "VIT Gate 2 Plaza", capacity: 400, status: "Available", tech: ["Outdoor Plaza", "3-Phase Power Outlet"] },
-  { id: "v18", name: "M Block Entrance Amphi", capacity: 200, status: "Available", tech: ["Step Seating", "Outdoor PA System"] },
-  { id: "v19", name: "M Block Atrium", capacity: 250, status: "Available", tech: ["Covered High-Ceiling Atrium", "Display Banner Trusses"] },
-  { id: "v20", name: "VIT Plaza", capacity: 450, status: "Available", tech: ["Main Quadrangle", "High Power Electrical Hookups"] },
-  { id: "v21", name: "Garden Near Pump Room", capacity: 100, status: "Available", tech: ["Lawn Area", "Basic Lighting"] },
-  { id: "v22", name: "VP Office Side Area", capacity: 50, status: "Available", tech: ["Quiet Open Area"] },
-  { id: "v23", name: "Parking Area", capacity: 600, status: "Available", tech: ["Spacious Outdoor Lot", "High Power Outlets"] },
-  { id: "v24", name: "X Block Tree Area", capacity: 80, status: "Available", tech: ["Shaded Tree Grove"] },
-  { id: "v25", name: "Playground 1", capacity: 1000, status: "Available", tech: ["Full Sports Ground", "High Power Generator Hookups", "Flood Lights"] },
-  { id: "v26", name: "Playground 2", capacity: 800, status: "Available", tech: ["Secondary Sports Ground", "Flood Lights"] },
-  { id: "v27", name: "Garden Behind X Block", capacity: 120, status: "Available", tech: ["Lawn Garden Setup"] },
-  { id: "v28", name: "Sports S-Den", capacity: 40, status: "Available", tech: ["Indoor Sports Arena", "AC"] },
-  { id: "v29", name: "Sports Den Amphi", capacity: 150, status: "Available", tech: ["Indoor Step Seating", "PA Audio"] },
-  { id: "v30", name: "VP Lawn", capacity: 250, status: "Available", tech: ["Manicured Lawn", "Garden Lighting"] },
-  { id: "v31", name: "VP Courtyard", capacity: 180, status: "Available", tech: ["Central Courtyard", "3-Phase Power Outlet"] },
-  { id: "v32", name: "Any Classroom/Lab", capacity: 60, status: "Available", tech: ["Projector", "Smart Board"] }
+  { id: "v1", name: "Auditorium", capacity: 264, status: "Available", location: "Central Campus (Building A Ground Floor)", tech: ["Laser Projector", "Line Array Sound", "Stage Focus Lights", "LED Backdrop Wall", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&auto=format&fit=crop&q=80" },
+  { id: "v2", name: "M101", capacity: 102, status: "Available", location: "M Block 1st Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80" },
+  { id: "v3", name: "M413", capacity: 110, status: "Available", location: "M Block 4th Floor", tech: ["HD Projector", "Smart Audio", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=800&auto=format&fit=crop&q=80" },
+  { id: "v4", name: "M501", capacity: 95, status: "Available", location: "M Block 5th Floor", tech: ["Laser Projector", "Podium Mic", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1562774053-701939374585?w=800&auto=format&fit=crop&q=80" },
+  { id: "v5", name: "B105", capacity: 77, status: "Available", location: "B Block 1st Floor", tech: ["HD Projector", "Whiteboard", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?w=800&auto=format&fit=crop&q=80" },
+  { id: "v6", name: "D305", capacity: 72, status: "Available", location: "D Block 3rd Floor", tech: ["HD Projector", "Mic System", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=800&auto=format&fit=crop&q=80" },
+  { id: "v7", name: "Y001", capacity: 63, status: "Available", location: "Y Block Ground Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard"], imageUrl: "https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=800&auto=format&fit=crop&q=80" },
+  { id: "v8", name: "A302", capacity: 30, status: "Available", location: "A Block 3rd Floor", tech: ["HD Projector", "Smart Board", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1577495508048-b635879837f1?w=800&auto=format&fit=crop&q=80" },
+  { id: "v9", name: "Board Room (7th Floor)", capacity: 25, status: "Available", location: "Main Building 7th Floor", tech: ["Dual TV Displays", "Executive Conference Mic System", "Video Conferencing", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1517502884422-41eaead166d4?w=800&auto=format&fit=crop&q=80" },
+  { id: "v10", name: "6th Floor Activity Area", capacity: 200, status: "Available", location: "Main Building 6th Floor", tech: ["PA System", "Mobile Projectors", "Flexible Stage Deck"], imageUrl: "https://images.unsplash.com/photo-1511578314322-379afb476865?w=800&auto=format&fit=crop&q=80" },
+  { id: "v11", name: "Y Block Seminar Hall", capacity: 150, status: "Available", location: "Y Block 2nd Floor", tech: ["HD Projector", "Wireless Mics", "Stage Lights", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&auto=format&fit=crop&q=80" },
+  { id: "v12", name: "VP Seminar Hall", capacity: 180, status: "Available", location: "VP Building 1st Floor", tech: ["Laser Projector", "Dolby Audio", "Stage Lighting", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1475721027785-f74eccf877e2?w=800&auto=format&fit=crop&q=80" },
+  { id: "v13", name: "VIT Amphitheatre", capacity: 500, status: "Available", location: "Campus Central Amphitheatre", tech: ["Open Air Acoustic Setup", "High Power Focus Lights", "Mobile PA System"], imageUrl: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80" },
+  { id: "v14", name: "Playground 1", capacity: 1000, status: "Available", location: "Sports Complex Main Ground", tech: ["Full Sports Ground", "High Power Generator Hookups", "Flood Lights"], imageUrl: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800&auto=format&fit=crop&q=80" },
+  { id: "v15", name: "Playground 2", capacity: 800, status: "Available", location: "Sports Complex Secondary Ground", tech: ["Secondary Sports Ground", "Flood Lights"], imageUrl: "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&auto=format&fit=crop&q=80" }
 ];
 
 const REQUIREMENTS = [
@@ -215,19 +198,30 @@ export default function RequisitionPortal() {
   const [calendarSearch, setCalendarSearch] = useState('');
   const [calendarInstituteFilter, setCalendarInstituteFilter] = useState('ALL');
   
-  // Admin Venue Manager Selected Venue
+  // Admin Venue Manager State
   const [adminSelectedVenueId, setAdminSelectedVenueId] = useState('v1');
-  const [adminCapacityInput, setAdminCapacityInput] = useState(300);
+  const [adminCapacityInput, setAdminCapacityInput] = useState(264);
   const [adminStatusInput, setAdminStatusInput] = useState("Available");
+  const [adminLocationInput, setAdminLocationInput] = useState("Central Campus");
+  const [adminImageUrlInput, setAdminImageUrlInput] = useState("");
   const [adminNewTechInput, setAdminNewTechInput] = useState('');
+
+  // Admin New Venue Form States
+  const [adminNewVenueName, setAdminNewVenueName] = useState('');
+  const [adminNewVenueCapacity, setAdminNewVenueCapacity] = useState(60);
+  const [adminNewVenueLocation, setAdminNewVenueLocation] = useState('');
+  const [adminNewVenueImageUrl, setAdminNewVenueImageUrl] = useState('');
+  const [adminNewVenueTechString, setAdminNewVenueTechString] = useState('HD Projector, Smart Audio, Air Conditioned');
 
   // Theme State
   const [theme, setTheme] = useState('dark');
 
-  // Classroom / Lab Details & Budget Doc States
+  // Classroom / Lab Details, Budget Doc, and Event Flex Banner States
   const [classroomLabDetails, setClassroomLabDetails] = useState('');
   const [budgetDocBase64, setBudgetDocBase64] = useState('');
   const [budgetDocName, setBudgetDocName] = useState('');
+  const [eventFlexBase64, setEventFlexBase64] = useState('');
+  const [eventFlexName, setEventFlexName] = useState('');
 
   // Clearance Authority Filter States
   const [clearanceSearch, setClearanceSearch] = useState('');
@@ -307,6 +301,17 @@ export default function RequisitionPortal() {
     setUserRolesRegistry(getUserRolesRegistry());
     fetchBookingsFromDatabase();
 
+    // Load custom persisted venues from localStorage
+    try {
+      const savedVenues = localStorage.getItem('vdt_venues_db');
+      if (savedVenues) {
+        const parsed = JSON.parse(savedVenues);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setVenues(parsed);
+        }
+      }
+    } catch(e) {}
+
     const savedTheme = localStorage.getItem('theme') || 'dark';
     setTheme(savedTheme);
     if (typeof document !== 'undefined') {
@@ -325,6 +330,15 @@ export default function RequisitionPortal() {
     };
   }, []);
 
+  const saveVenues = (newVenuesList) => {
+    setVenues(newVenuesList);
+    try {
+      localStorage.setItem('vdt_venues_db', JSON.stringify(newVenuesList));
+    } catch (e) {
+      console.error("Error saving venues:", e);
+    }
+  };
+
   const fetchBookingsFromDatabase = async () => {
     setLoading(true);
     try {
@@ -339,6 +353,28 @@ export default function RequisitionPortal() {
       setBookings(INITIAL_MOCK_BOOKINGS);
     }
     setLoading(false);
+  };
+
+  // --- DOUBLE BOOKING & CONFLICT DETECTION HELPER ---
+  const getConflictBooking = (venueName, reqDate, reqStartTime, reqEndTime, currentBookingId = null) => {
+    if (!venueName || !reqDate || !reqStartTime || !reqEndTime) return null;
+    const cleanVenue = venueName.trim().toLowerCase();
+    
+    return bookings.find(b => {
+      if (b.status !== 'approved') return false;
+      if (currentBookingId && b.id === currentBookingId) return false;
+      
+      const bookedVenues = (b.venue || '').split(',').map(v => v.trim().toLowerCase());
+      if (!bookedVenues.includes(cleanVenue)) return false;
+      
+      const bStart = moment(b.start_time);
+      const bEnd = moment(b.end_time);
+      const slotStart = moment(`${reqDate} ${reqStartTime}`, 'YYYY-MM-DD hh:mm A');
+      const slotEnd = moment(`${reqDate} ${reqEndTime}`, 'YYYY-MM-DD hh:mm A');
+      
+      if (!slotStart.isValid() || !slotEnd.isValid() || !bStart.isValid() || !bEnd.isValid()) return false;
+      return slotStart.isBefore(bEnd) && slotEnd.isAfter(bStart);
+    });
   };
 
   const toggleVenue = (venueName) => {
@@ -421,7 +457,7 @@ export default function RequisitionPortal() {
     setAdminEditingProfileModal(null);
   };
 
-  // --- NATURAL HUMAN-LIKE STEP-BY-STEP AI CHATBOT LOGIC ---
+  // --- NATURAL HUMAN-LIKE STEP-BY-STEP AI CHATBOT LOGIC (WITH TYPO TOLERANCE & LIVE CONTEXT) ---
   const handleSendChatMessage = (textToSend = chatInput) => {
     const query = (textToSend || '').trim();
     if (!query) return;
@@ -432,98 +468,170 @@ export default function RequisitionPortal() {
 
     setTimeout(() => {
       let reply = "";
-      const lowerQuery = query.toLowerCase();
+      const raw = query.toLowerCase();
+      // Remove symbols for resilient token matching
+      const clean = raw.replace(/[^a-z0-9\s]/g, ' ');
 
       // Extract numbers in query for capacity checks
-      const numberMatch = lowerQuery.match(/(\d+)/);
+      const numberMatch = clean.match(/(\d+)/);
       const requestedCapacity = numberMatch ? parseInt(numberMatch[0]) : null;
 
-      // Find venue matching query
-      const matchedVenue = venues.find(v => 
-        lowerQuery.includes(v.name.toLowerCase()) || 
-        (v.name === 'Auditorium' && lowerQuery.includes('auditorium')) || 
-        (v.name.includes('Board Room') && (lowerQuery.includes('board room') || lowerQuery.includes('boardroom'))) ||
-        (v.name.includes('Amphitheatre') && (lowerQuery.includes('amphi') || lowerQuery.includes('amphitheatre'))) ||
-        (v.name.includes('Playground') && (lowerQuery.includes('ground') || lowerQuery.includes('playground')))
-      );
+      // Smart Fuzzy Matcher for Campus Venues
+      const findFuzzyVenue = () => {
+        if (/audi|audt|oditor|auditorim|audtoriu|auditorium/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('auditorium'));
+        if (/y001|y01|y1|y\s*001/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('y001'));
+        if (/a302|a32|a\s*302/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('a302'));
+        if (/b105|b15|b\s*105/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('b105'));
+        if (/d305|d35|d\s*305/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('d305'));
+        if (/m101|m11|m\s*101/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('m101'));
+        if (/m413|m431|m\s*413/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('m413'));
+        if (/m501|m51|m\s*501/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('m501'));
+        if (/board\s*room|boardroom/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('board room'));
+        if (/6th\s*floor|activity\s*area/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('6th floor'));
+        if (/amphi|amphitheatre|amphitheater/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('amphitheatre'));
+        if (/playground|play\s*ground|sports\s*ground/.test(clean)) return venues.find(v => v.name.toLowerCase().includes('playground'));
+        
+        return venues.find(v => clean.includes(v.name.toLowerCase().replace(/[^a-z0-9]/g, '')));
+      };
+
+      const matchedVenue = findFuzzyVenue();
 
       // 1. Step-by-step guidance on how to book
-      if (lowerQuery.includes('how to book') || lowerQuery.includes('guide') || lowerQuery.includes('step') || lowerQuery.includes('book venue') || lowerQuery.includes('how do i book') || lowerQuery.includes('booking process') || lowerQuery.includes('booking')) {
-        reply = `Hi there! I'd be glad to help you book a venue. Here is the step-by-step guide:
+      if (/how\s*to\s*book|guide|step|book\s*venue|how\s*do\s*i|booking\s*process|procidure|procedur|bookin/.test(clean)) {
+        reply = `Hi there! I'd be glad to guide you through booking a venue on the portal:
 
 1️⃣ **Step 1 — Go to the "Book Venue" Tab**: Click the Book Venue button in the top navigation bar.
-2️⃣ **Step 2 — Enter Event Information**: Choose your institute (VSIT, VIT, VDT, etc.), event title, date, and time slot.
-3️⃣ **Step 3 — Pick Your Desired Space**: Select from our 32+ campus venues (Auditorium, Amphitheatre, Seminar Halls) according to your expected attendance.
-4️⃣ **Step 4 — Add Logistics & Tech**: In the Requirements checklist, pick items like wireless mics, laser projector, podium, stage lamp, or catering. If you are broadcasting live, simply tick "Live Streaming Setup" and enter your pre-scheduled YouTube URL!
-5️⃣ **Step 5 — Sign & Submit**: Draw your faculty signature on the digital canvas and click "Submit Requisition".
+2️⃣ **Step 2 — Enter Event Information**: Choose your institute (VSIT, VIT, VDT), activity title, date, and start/end time.
+3️⃣ **Step 3 — Pick Your Desired Space**: Select from our campus venues (Auditorium, M101, M413, M501, B105, D305, Y001, A302). *Venues below your requested attendee count are automatically disabled to prevent overcrowding.*
+4️⃣ **Step 4 — Add Logistics & Tech**: In the Requirements checklist, pick items like wireless mics, laser projector, podium, stage lamp, or catering. If you are broadcasting live, tick "Live Streaming Setup" and enter your YouTube broadcast link!
+5️⃣ **Step 5 — Upload Budget & Flex**: Attach your financial budget document or event flex banner poster.
+6️⃣ **Step 6 — Sign & Submit**: Draw your faculty signature and submit!
 
-Your department moderator will review and approve the request, and you will instantly be able to download your official stamped Gate Pass from the "My Requisitions" tab!`;
+Your department moderator reviews the requisition first, then forwards it to the Admin for final stamping. You can track everything live in "My Requisitions"!`;
       }
-      // 2. Capacity + Specific Venue Query (e.g. "Can 200 people seat in Auditorium?")
+      // 2. Real-time Live Schedule / Booking Conflict Check for Venue
+      else if (matchedVenue && (/is\s*it\s*free|avail|avial|empty|book|schedul|occup|whos\s*using|status/.test(clean))) {
+        const approvedBookingsForVenue = bookings.filter(b => b.status === 'approved' && b.venue?.toLowerCase().includes(matchedVenue.name.toLowerCase()));
+        if (approvedBookingsForVenue.length > 0) {
+          const eventsList = approvedBookingsForVenue.slice(0, 3).map(b => `• **${b.event_name}** by ${b.coordinator} on ${moment(b.start_time).format('D MMM, h:mm A')} - ${moment(b.end_time).format('h:mm A')}`).join('\n');
+          reply = `Here is the current verified schedule for **${matchedVenue.name}** (${matchedVenue.capacity} seats):\n\n${eventsList}\n\nAll other time slots are currently open and available for booking!`;
+        } else {
+          reply = `Great news! **${matchedVenue.name}** (Capacity: **${matchedVenue.capacity} seats**) currently has no conflicting approved bookings and is **Available** for requisition.`;
+        }
+      }
+      // 3. Capacity + Specific Venue Query (e.g. "Can 80 people fit in B105?")
       else if (matchedVenue && requestedCapacity !== null) {
         if (requestedCapacity <= matchedVenue.capacity) {
-          reply = `Yes, definitely! The **${matchedVenue.name}** has a seating capacity of **${matchedVenue.capacity} seats**, which is plenty of space for your group of **${requestedCapacity} people**.\n\nIt features: ${matchedVenue.tech.join(', ')}.\n\nWould you like to book it now? You can head right over to the "Book Venue" tab!`;
+          reply = `Yes, definitely! **${matchedVenue.name}** has a verified seating capacity of **${matchedVenue.capacity} seats**, which is plenty of room for your group of **${requestedCapacity} people**.\n\n📍 **Location:** ${matchedVenue.location || 'Campus Building'}\n🛠️ **Tech Installed:** ${matchedVenue.tech.join(', ')}.\n\nWould you like to book it now? Head over to the "Book Venue" tab!`;
         } else {
           const suitableVenues = venues.filter(v => v.capacity >= requestedCapacity).sort((a,b) => a.capacity - b.capacity);
-          const suitableList = suitableVenues.slice(0, 3).map(v => `• **${v.name}** (${v.capacity} seats)`).join('\n');
-          reply = `Just a quick note — the **${matchedVenue.name}** is rated for up to **${matchedVenue.capacity} people**, which is a bit under your expected **${requestedCapacity} attendees**.\n\nFor **${requestedCapacity}+ guests**, I recommend checking out:\n${suitableList || '• **VIT Amphitheatre** (500 seats)\n• **Playground 1** (1,000 capacity)'}\n\nLet me know if you'd like more details on any of these!`;
+          const suitableList = suitableVenues.slice(0, 3).map(v => `• **${v.name}** (${v.capacity} seats) — ${v.location || 'Campus'}`).join('\n');
+          reply = `Just a quick note — **${matchedVenue.name}** has a capacity of **${matchedVenue.capacity} seats**, which is slightly below your expected **${requestedCapacity} attendees**.\n\nFor **${requestedCapacity}+ guests**, I recommend:\n${suitableList || '• **Auditorium** (264 seats)\n• **VIT Amphitheatre** (500 seats)'}\n\nOur booking form automatically filters venues to protect against overcrowding!`;
         }
       }
-      // 3. General Capacity search (e.g. "Which halls seat 150 people?")
-      else if (requestedCapacity !== null && (lowerQuery.includes('seat') || lowerQuery.includes('capacity') || lowerQuery.includes('people') || lowerQuery.includes('student') || lowerQuery.includes('hall') || lowerQuery.includes('fit') || lowerQuery.includes('hold'))) {
+      // 4. General Capacity search (e.g. "Which halls seat 100 people?", "capaciti 70")
+      else if (requestedCapacity !== null && (/seat|capacit|capasit|peopl|person|student|hall|fit|hold|room/.test(clean))) {
         const fittingVenues = venues.filter(v => v.capacity >= requestedCapacity).sort((a,b) => a.capacity - b.capacity);
         if (fittingVenues.length > 0) {
-          const options = fittingVenues.slice(0, 4).map(v => `• **${v.name}** (${v.capacity} seats) — Equipped with ${v.tech.slice(0, 2).join(', ')}`).join('\n');
-          reply = `Here are the best campus venues that can comfortably accommodate **${requestedCapacity} or more people**:\n\n${options}\n\nYou can select any of these directly under the "Book Venue" tab.`;
+          const options = fittingVenues.slice(0, 5).map(v => `• **${v.name}** (${v.capacity} seats) — ${v.tech.slice(0, 2).join(', ')}`).join('\n');
+          reply = `Here are the best campus venues that comfortably fit **${requestedCapacity} or more people**:\n\n${options}\n\nYou can select any of these directly in the "Book Venue" tab.`;
         } else {
-          reply = `For grand gatherings of **${requestedCapacity}+ guests**, we recommend our expansive outdoor spaces:\n\n• **Playground 1**: 1,000 capacity\n• **Playground 2**: 800 capacity\n• **VIT Amphitheatre**: 500 capacity`;
+          reply = `For massive gatherings of **${requestedCapacity}+ guests**, we recommend our large open venues:\n\n• **Playground 1**: 1,000 capacity\n• **Playground 2**: 800 capacity\n• **VIT Amphitheatre**: 500 capacity\n• **Auditorium**: 264 capacity`;
         }
       }
-      // 4. Tech & AV Equipment questions
-      else if (lowerQuery.includes('ac') || lowerQuery.includes('air condition') || lowerQuery.includes('laser') || lowerQuery.includes('sound') || lowerQuery.includes('mic') || lowerQuery.includes('projector') || lowerQuery.includes('stream') || lowerQuery.includes('youtube')) {
-        reply = `Our auditoriums, board rooms, and major seminar halls are fully air-conditioned and fitted with Laser Projectors, line-array speaker systems, and wireless microphones.\n\nIf you need live broadcasting or 4K recording, simply tick the "Live Streaming Setup" option on the booking form and paste your YouTube broadcast link — it will be automatically featured on the homepage!`;
+      // 5. Specific Venue Info / Tech
+      else if (matchedVenue) {
+        reply = `**${matchedVenue.name}** Details:\n\n• **Seating Capacity:** ${matchedVenue.capacity} seats\n• **Status:** ${matchedVenue.status}\n• **Location:** ${matchedVenue.location || 'Campus Building'}\n• **Installed AV Tech:** ${matchedVenue.tech.join(', ')}\n\nWould you like to book this venue? Head to the "Book Venue" tab to reserve it!`;
       }
-      // 5. Approval & Gate Pass questions
-      else if (lowerQuery.includes('approval') || lowerQuery.includes('approve') || lowerQuery.includes('gate pass') || lowerQuery.includes('pdf') || lowerQuery.includes('moderator') || lowerQuery.includes('admin')) {
-        reply = `Here is how the approval & gate pass process works:\n\n1. **Faculty Submission**: Coordinator submits booking with digital signature.\n2. **Moderator Review**: The assigned department moderator verifies logistics, adjusts requirements if necessary with recorded remarks, and signs digitally to grant approval.\n3. **Gate Pass Issuance**: Once approved, an official stamped PDF Gate Pass with QR verification code and security barcodes is ready for instant download in "My Requisitions"!`;
+      // 6. Tech & AV Equipment questions
+      else if (/ac|air\s*condition|laser|sound|mic|projector|stream|youtube|broadcas|flex|poster/.test(clean)) {
+        reply = `Our auditoriums, seminar halls, and computer labs are equipped with high-definition laser projectors, line-array audio, wireless microphones, and air conditioning.\n\n• **Live Streaming:** Tick "Live Streaming Setup" on the booking form to link your scheduled YouTube stream.\n• **Event Flex:** You can upload your event banner poster in the booking form to showcase it on the public calendar!`;
       }
-      // 6. Generic friendly default response
+      // 7. Approval & Gate Pass questions
+      else if (/approval|aprove|gate\s*pass|pdf|modrator|admin|seal|stamp/.test(clean)) {
+        reply = `Here is how the approval & gate pass workflow operates:\n\n1. **Faculty Submission**: Coordinator submits booking with digital signature & budget doc.\n2. **Department Moderator**: Moderator verifies technical logistics, reviews requirements, signs, and forwards to Admin.\n3. **Admin Final Stamping**: Admin applies official date seal, transitioning status to Approved.\n4. **Gate Pass Download**: Instant stamped PDF Gate Pass with QR verification is available in "My Requisitions"!`;
+      }
+      // 8. Generic friendly fallback
       else {
-        reply = `Hello! I am your Vidyalankar Campus Assistant. I'm here to help you find the perfect venue, check seating capacities, guide you step-by-step through booking, or assist with technical requirements.\n\n**Feel free to ask:**\n• *"How do I book a venue?"*\n• *"Can 250 people fit in the Auditorium?"*\n• *"Which halls have Laser Projectors and AC?"*\n• *"How does the moderator approval and gate pass work?"*\n\nWhat would you like to know?`;
+        reply = `Hello! I am your Vidyalankar Campus Assistant. I'm here to help you find the right venue, check live seating capacities, check booking availability, and guide you through requisition submissions.\n\n**Common questions you can ask:**\n• *"Can 90 people fit in M501?"*\n• *"Which halls have seating for 100+ students?"*\n• *"Is the Auditorium booked tomorrow?"*\n• *"How does the moderator approval and gate pass work?"*\n\nHow can I help you today?`;
       }
 
       setChatMessages(prev => [...prev, { sender: 'bot', text: reply }]);
-    }, 200);
+    }, 180);
   };
 
-  // --- ADMIN VENUE MANAGER UPDATER ---
+  // --- ADMIN VENUE & LOCATION MANAGER HANDLERS ---
   const handleUpdateAdminVenue = () => {
     const venueToUpdate = venues.find(v => v.id === adminSelectedVenueId);
     if (!venueToUpdate) return;
 
-    setVenues(prev => prev.map(v => v.id === adminSelectedVenueId ? {
+    const updated = venues.map(v => v.id === adminSelectedVenueId ? {
       ...v,
       capacity: parseInt(adminCapacityInput) || v.capacity,
-      status: adminStatusInput
-    } : v));
+      status: adminStatusInput,
+      location: adminLocationInput || v.location,
+      imageUrl: adminImageUrlInput || v.imageUrl
+    } : v);
 
+    saveVenues(updated);
     alert(`✅ Successfully updated ${venueToUpdate.name}! New Seating Capacity: ${adminCapacityInput} seats | Status: ${adminStatusInput}.`);
+  };
+
+  const handleCreateNewVenue = (e) => {
+    e.preventDefault();
+    if (!adminNewVenueName.trim()) return alert("Please enter venue name or room/lab number.");
+    
+    const newId = `v-${Date.now()}`;
+    const newVenue = {
+      id: newId,
+      name: adminNewVenueName.trim(),
+      capacity: parseInt(adminNewVenueCapacity) || 60,
+      location: adminNewVenueLocation.trim() || "Campus Building",
+      status: "Available",
+      imageUrl: adminNewVenueImageUrl.trim() || "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80",
+      tech: adminNewVenueTechString.split(',').map(t => t.trim()).filter(Boolean)
+    };
+    
+    const updated = [newVenue, ...venues];
+    saveVenues(updated);
+    setAdminNewVenueName('');
+    setAdminNewVenueLocation('');
+    setAdminNewVenueImageUrl('');
+    alert(`✅ Successfully added new venue: ${newVenue.name} (${newVenue.capacity} seats)!`);
+  };
+
+  const handleDeleteVenue = (venueId, venueName) => {
+    if (confirm(`Are you sure you want to remove "${venueName}" from the campus venue registry?`)) {
+      const updated = venues.filter(v => v.id !== venueId);
+      saveVenues(updated);
+      alert(`🗑️ Removed ${venueName} from registry.`);
+    }
+  };
+
+  const handlePruneDemoData = () => {
+    if (confirm("Are you sure you want to prune/truncate expired demo bookings? Active and upcoming approved requisitions will be preserved for real-time production.")) {
+      const cleaned = bookings.filter(b => moment(b.end_time || b.start_time).isAfter(moment().subtract(1, 'days')));
+      setBookings(cleaned);
+      alert("🧹 Successfully pruned expired mock data! The schedule is now clean for real-time production use.");
+    }
   };
 
   const handleAddTechToAdminVenue = () => {
     if (!adminNewTechInput.trim()) return;
-    setVenues(prev => prev.map(v => v.id === adminSelectedVenueId ? {
+    const updated = venues.map(v => v.id === adminSelectedVenueId ? {
       ...v,
-      tech: [...v.tech, adminNewTechInput.trim()]
-    } : v));
+      tech: [...(v.tech || []), adminNewTechInput.trim()]
+    } : v);
+    saveVenues(updated);
     setAdminNewTechInput('');
   };
 
   const handleRemoveTechFromAdminVenue = (techItem) => {
-    setVenues(prev => prev.map(v => v.id === adminSelectedVenueId ? {
+    const updated = venues.map(v => v.id === adminSelectedVenueId ? {
       ...v,
-      tech: v.tech.filter(t => t !== techItem)
-    } : v));
+      tech: (v.tech || []).filter(t => t !== techItem)
+    } : v);
+    saveVenues(updated);
   };
 
   const handleBudgetFileUpload = (e) => {
@@ -538,6 +646,48 @@ Your department moderator will review and approve the request, and you will inst
       setBudgetDocName(file.name);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleEventFlexUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      return alert("⚠️ Flex banner image size exceeds 15MB limit.");
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setEventFlexBase64(event.target.result);
+      setEventFlexName(file.name);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveRequisitionEdit = async (e) => {
+    e.preventDefault();
+    if (!editingBooking) return;
+
+    try {
+      await supabase.from('bookings').update({
+        event_name: editingBooking.event_name,
+        coordinator: editingBooking.coordinator,
+        institute: editingBooking.institute,
+        venue: editingBooking.venue,
+        classroom_lab_details: editingBooking.classroom_lab_details,
+        start_time: editingBooking.start_time,
+        end_time: editingBooking.end_time,
+        attendees: editingBooking.attendees,
+        budget_doc_name: editingBooking.budget_doc_name,
+        budget_doc_url: editingBooking.budget_doc_url,
+        event_flex_url: editingBooking.event_flex_url,
+        youtube_live_url: editingBooking.youtube_live_url
+      }).eq('id', editingBooking.id);
+    } catch (err) {
+      console.log("Updated in local state fallback:", err);
+    }
+
+    setBookings(prev => prev.map(b => b.id === editingBooking.id ? editingBooking : b));
+    alert(`✅ Requisition #${editingBooking.id} (${editingBooking.event_name}) successfully updated!`);
+    setEditingBooking(null);
   };
 
   // --- BULK EXPORTS FOR ADMIN & CLEARANCE AUTHORITY ---
@@ -622,6 +772,26 @@ Your department moderator will review and approve the request, and you will inst
   // --- SUBMIT DIRECT BOOKING REQUISITION ---
   const onSubmitBooking = async (data) => {
     if (selectedVenues.length === 0) return alert("⚠️ Please select at least one venue from the list.");
+    
+    // 1. Capacity Protection Check
+    const totalReqAttendees = (parseInt(data.attendeesStudent) || 0) + (parseInt(data.attendeesOther) || 0);
+    if (totalReqAttendees > 0) {
+      for (const vName of selectedVenues) {
+        const venueObj = venues.find(v => v.name.toLowerCase() === vName.toLowerCase());
+        if (venueObj && venueObj.capacity < totalReqAttendees) {
+          return alert(`⚠️ Capacity Exceeded: ${venueObj.name} has a maximum seating capacity of ${venueObj.capacity} seats, but you requested ${totalReqAttendees} attendees. Please choose a larger venue or adjust attendee count.`);
+        }
+      }
+    }
+
+    // 2. Double Booking & Schedule Conflict Check
+    for (const vName of selectedVenues) {
+      const conflict = getConflictBooking(vName, data.date, data.startTime, data.endTime);
+      if (conflict) {
+        return alert(`⚠️ Scheduling Conflict: ${vName} is already booked and confirmed for "${conflict.event_name}" (${conflict.coordinator}) during ${moment(conflict.start_time).format('h:mm A')} - ${moment(conflict.end_time).format('h:mm A')}. Double bookings are strictly prevented.`);
+      }
+    }
+
     if (facultySigCanvas.current && facultySigCanvas.current.isEmpty()) {
       return alert("⚠️ Please draw your Faculty Digital Signature before submitting.");
     }
@@ -648,6 +818,8 @@ Your department moderator will review and approve the request, and you will inst
       classroom_lab_details: classroomLabDetails.trim() || null,
       budget_doc_name: budgetDocName || null,
       budget_doc_url: budgetDocBase64 || null,
+      event_flex_name: eventFlexName || null,
+      event_flex_url: eventFlexBase64 || null,
       start_time: startTimeISO,
       end_time: endTimeISO,
       attendees: `${data.attendeesStudent || 0} Students / ${data.attendeesOther || 0} Others`,
@@ -666,12 +838,14 @@ Your department moderator will review and approve the request, and you will inst
     }
 
     setBookings(prev => [newBooking, ...prev]);
-    alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator for Tier-1 review.");
+    alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator for review.");
     reset();
     setSelectedVenues([]);
     setClassroomLabDetails('');
     setBudgetDocName('');
     setBudgetDocBase64('');
+    setEventFlexName('');
+    setEventFlexBase64('');
     if (facultySigCanvas.current) facultySigCanvas.current.clear();
     setActiveTab('my-bookings');
   };
@@ -1154,24 +1328,46 @@ Your department moderator will review and approve the request, and you will inst
                     return matchesSearch && matchesInst;
                   })
                   .map((booking) => (
-                    <div key={booking.id} className={`p-5 rounded-2xl border transition-all hover:scale-[1.01] flex flex-col justify-between gap-4 ${theme === 'light' ? 'bg-amber-50/90 border-amber-300 shadow-md' : 'bg-stone-900/80 border-stone-800'}`}>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="bg-orange-500/20 text-orange-600 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-orange-500/30">
+                    <div 
+                      key={booking.id} 
+                      onClick={() => setSelectedEventModal(booking)}
+                      className={`p-5 rounded-3xl border transition-all hover:scale-[1.02] flex flex-col justify-between gap-4 cursor-pointer shadow-lg group ${theme === 'light' ? 'bg-amber-50/90 border-amber-300 shadow-amber-900/5' : 'bg-stone-900/80 border-stone-800 hover:border-orange-500/50'}`}
+                    >
+                      {/* Event Flex Poster Banner */}
+                      {booking.event_flex_url ? (
+                        <div className="h-36 w-full rounded-2xl overflow-hidden relative bg-stone-950 border border-stone-800">
+                          <img src={booking.event_flex_url} alt={booking.event_name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"/>
+                          <span className="absolute top-2 right-2 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] font-black text-orange-400 border border-orange-500/30">
                             {booking.institute}
                           </span>
-                          <span className="bg-emerald-500/20 text-emerald-600 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-emerald-500/30 flex items-center gap-1">
-                            <CheckCircle2 size={12}/> Approved
-                          </span>
                         </div>
+                      ) : null}
 
-                        <h4 className={`text-base font-black leading-snug ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{booking.event_name}</h4>
+                      <div className="space-y-2">
+                        {!booking.event_flex_url && (
+                          <div className="flex items-center justify-between">
+                            <span className="bg-orange-500/20 text-orange-600 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-orange-500/30">
+                              {booking.institute}
+                            </span>
+                            <span className="bg-emerald-500/20 text-emerald-600 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg border border-emerald-500/30 flex items-center gap-1">
+                              <CheckCircle2 size={12}/> Approved
+                            </span>
+                          </div>
+                        )}
+
+                        <h4 className={`text-base font-black leading-snug group-hover:text-orange-400 transition-colors ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{booking.event_name}</h4>
                         <p className={`text-xs font-semibold flex items-center gap-1.5 ${theme === 'light' ? 'text-amber-900/80' : 'text-stone-400'}`}>
                           <MapPin size={14} className="text-orange-500 shrink-0"/> {booking.venue}
+                          {booking.classroom_lab_details && <span className="text-amber-400 font-bold">({booking.classroom_lab_details})</span>}
                         </p>
                         <p className={`text-xs font-medium flex items-center gap-1.5 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
                           <Clock size={14} className="text-amber-500 shrink-0"/> {formatIST(booking.start_time)}
                         </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-stone-800/80 flex items-center justify-between gap-2 text-xs">
+                        <span className="text-[11px] text-stone-400 font-medium truncate">Coord: <strong className="text-stone-200">{booking.coordinator}</strong></span>
+                        <span className="text-[11px] font-bold text-orange-400 flex items-center gap-1 shrink-0">Details <ChevronRight size={13}/></span>
                       </div>
 
                       {booking.youtube_live_url && (
@@ -1179,6 +1375,7 @@ Your department moderator will review and approve the request, and you will inst
                           href={booking.youtube_live_url} 
                           target="_blank" 
                           rel="noopener noreferrer" 
+                          onClick={(e) => e.stopPropagation()}
                           className="w-full py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 transition-all flex items-center justify-center gap-2 shadow-md"
                         >
                           <Video size={14}/> Watch Pre-Scheduled YouTube Stream ↗
@@ -1308,35 +1505,106 @@ Your department moderator will review and approve the request, and you will inst
                 </div>
               </div>
 
-              {/* Module 3: Venue Selector with Seating Capacities */}
+              {/* Module 3: Venue Selector with Seating Capacities & Conflict Detection */}
               <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl">
-                <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-6 flex items-center justify-between border-b border-stone-800 pb-4">
-                  <span className="flex items-center gap-2"><MapPin size={16}/> 3. Select Venue(s) & View Seating Capacity</span>
-                  <span className="text-[10px] font-bold text-stone-400 uppercase">Selected: {selectedVenues.length}</span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 pb-4 mb-6">
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 flex items-center gap-2">
+                      <MapPin size={16}/> 3. Select Venue(s) & View Seating Capacity
+                    </h3>
+                    <p className="text-[11px] text-stone-400 mt-0.5">
+                      {((parseInt(watch("attendeesStudent") || 0, 10) || 0) + (parseInt(watch("attendeesOther") || 0, 10) || 0)) > 0 ? (
+                        <span className="text-amber-400 font-bold">
+                          👥 Capacity Guard Active ({((parseInt(watch("attendeesStudent") || 0, 10) || 0) + (parseInt(watch("attendeesOther") || 0, 10) || 0))} attendees requested): Venues below this capacity are disabled.
+                        </span>
+                      ) : (
+                        <span>Real-time availability and verified seating capacities.</span>
+                      )}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold text-stone-300 bg-stone-900 border border-stone-800 px-3 py-1.5 rounded-xl uppercase">
+                    Selected: <strong className="text-orange-400">{selectedVenues.length}</strong>
+                  </span>
+                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto custom-scrollbar pr-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[420px] overflow-y-auto custom-scrollbar pr-2">
                   {venues.map(v => {
+                    const totalReqAttendees = (parseInt(watch("attendeesStudent") || 0, 10) || 0) + (parseInt(watch("attendeesOther") || 0, 10) || 0);
+                    const isUnderCapacity = totalReqAttendees > 0 && v.capacity < totalReqAttendees;
+                    const conflictBooking = getConflictBooking(v.name, watch("date"), watch("startTime"), watch("endTime"));
                     const isSelected = selectedVenues.includes(v.name);
+                    const isDisabled = isUnderCapacity || !!conflictBooking;
+
                     return (
                       <div 
                         key={v.id} 
-                        onClick={() => toggleVenue(v.name)} 
-                        className={`cursor-pointer p-3.5 rounded-2xl text-xs font-bold flex flex-col justify-between border transition-all ${isSelected ? 'bg-orange-500/20 text-orange-300 border-orange-500 shadow-md shadow-orange-500/10' : 'bg-stone-900 text-stone-300 border-stone-800 hover:border-stone-700'}`}
+                        onClick={() => {
+                          if (conflictBooking) {
+                            alert(`🔒 ${v.name} is already booked and approved for "${conflictBooking.event_name}" (${conflictBooking.coordinator}) during this slot.`);
+                            return;
+                          }
+                          if (isUnderCapacity) {
+                            alert(`⚠️ ${v.name} has a seating capacity of ${v.capacity}, which is below your requested ${totalReqAttendees} attendees.`);
+                            return;
+                          }
+                          toggleVenue(v.name);
+                        }} 
+                        className={`p-3.5 rounded-2xl text-xs font-bold flex flex-col justify-between border transition-all relative overflow-hidden group ${
+                          conflictBooking 
+                            ? 'bg-red-950/20 text-stone-400 border-red-500/40 opacity-70 cursor-not-allowed'
+                            : isUnderCapacity
+                              ? 'bg-stone-900/40 text-stone-500 border-stone-800/80 opacity-50 cursor-not-allowed'
+                              : isSelected 
+                                ? 'bg-orange-500/20 text-orange-300 border-orange-500 shadow-md shadow-orange-500/10 cursor-pointer' 
+                                : 'bg-stone-900 text-stone-300 border-stone-800 hover:border-stone-700 cursor-pointer'
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-2 mb-2">
+                        {/* Venue Thumbnail Image Preview */}
+                        {v.imageUrl && (
+                          <div className="h-24 w-full rounded-xl overflow-hidden mb-2.5 relative bg-stone-950 border border-stone-800">
+                            <img src={v.imageUrl} alt={v.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"/>
+                            <span className="absolute bottom-1.5 left-1.5 bg-black/80 backdrop-blur-md px-2 py-0.5 rounded text-[9px] font-bold text-stone-300">
+                              {v.location || 'Campus'}
+                            </span>
+                            <span className="absolute top-1.5 right-1.5 bg-orange-600/90 text-white px-2 py-0.5 rounded text-[10px] font-black shadow-md">
+                              {v.capacity} Seats
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
                           <div className="flex items-center gap-2">
-                            {isSelected ? <CheckSquare size={16} className="text-orange-400 shrink-0"/> : <Square size={16} className="text-stone-600 shrink-0"/>} 
+                            {isSelected ? (
+                              <CheckSquare size={16} className="text-orange-400 shrink-0"/>
+                            ) : (
+                              <Square size={16} className="text-stone-600 shrink-0"/>
+                            )} 
                             <span className="leading-tight text-white font-black">{v.name}</span>
                           </div>
-                          <span className="bg-stone-950 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-md text-[10px] shrink-0 font-bold">
-                            {v.capacity} seats
-                          </span>
+                          {!v.imageUrl && (
+                            <span className="bg-stone-950 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-md text-[10px] shrink-0 font-bold">
+                              {v.capacity} seats
+                            </span>
+                          )}
                         </div>
 
                         <div className="text-[10px] text-stone-400 font-medium pl-6">
                           <span>Tech: {v.tech.slice(0, 3).join(', ')}{v.tech.length > 3 ? '...' : ''}</span>
                         </div>
+
+                        {/* Status Badges */}
+                        {conflictBooking && (
+                          <div className="mt-2.5 p-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-[10px] text-red-300 font-bold flex items-center gap-1">
+                            <XCircle size={12} className="shrink-0 text-red-400"/>
+                            <span className="truncate">Booked: {conflictBooking.event_name}</span>
+                          </div>
+                        )}
+                        {isUnderCapacity && !conflictBooking && (
+                          <div className="mt-2.5 p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-400 font-bold flex items-center gap-1">
+                            <AlertTriangle size={12} className="shrink-0"/>
+                            <span>Under Capacity ({v.capacity} &lt; {totalReqAttendees})</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1409,28 +1677,57 @@ Your department moderator will review and approve the request, and you will inst
                 </div>
               </div>
 
-              {/* Module 5: Budget Document & Proposal Upload */}
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl">
-                <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-4 flex items-center gap-2 border-b border-stone-800 pb-3">
-                  <FileText size={16}/> 5. Budget Document & Proposal Upload
-                </h3>
-                <p className="text-[11px] text-stone-400 mb-3">
-                  Upload official financial budget breakdown, vendor quotation, or event approval proposal sheet (PDF, Word, Excel, or Image).
-                </p>
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                  <input 
-                    type="file" 
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" 
-                    onChange={handleBudgetFileUpload} 
-                    className="text-xs text-stone-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer bg-stone-900 border border-stone-800 p-2 rounded-2xl w-full sm:w-auto"
-                  />
-                  {budgetDocName && (
-                    <div className="flex items-center gap-2 text-xs text-emerald-400 font-bold bg-emerald-950/60 px-3.5 py-2.5 rounded-xl border border-emerald-500/30">
-                      <CheckCircle2 size={14}/>
-                      <span className="truncate max-w-[200px]">{budgetDocName}</span>
-                      <button type="button" onClick={() => { setBudgetDocName(''); setBudgetDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-1 text-xs">✕</button>
-                    </div>
-                  )}
+              {/* Module 5: Budget Document & Event Flex / Banner Poster Upload */}
+              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-2 flex items-center gap-2 border-b border-stone-800 pb-3">
+                    <FileText size={16}/> 5. Attached Documents & Event Flex Banner
+                  </h3>
+                  <p className="text-[11px] text-stone-400 mb-4">
+                    Upload official financial budget documents and your promotional Event Flex Poster to showcase across the campus portal.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Budget Document Upload */}
+                  <div className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800 space-y-2.5">
+                    <label className="text-xs font-bold text-stone-200 block uppercase tracking-wider flex items-center gap-1.5">
+                      <FileText size={14} className="text-emerald-400"/> Financial Budget Document
+                    </label>
+                    <input 
+                      type="file" 
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" 
+                      onChange={handleBudgetFileUpload} 
+                      className="text-xs text-stone-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                    />
+                    {budgetDocName && (
+                      <div className="flex items-center gap-2 text-xs text-emerald-400 font-bold bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-500/30">
+                        <CheckCircle2 size={13}/>
+                        <span className="truncate max-w-[200px]">{budgetDocName}</span>
+                        <button type="button" onClick={() => { setBudgetDocName(''); setBudgetDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-auto text-xs">✕</button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Event Flex Poster Upload */}
+                  <div className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800 space-y-2.5">
+                    <label className="text-xs font-bold text-stone-200 block uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles size={14} className="text-orange-400"/> Event Flex / Poster Banner
+                    </label>
+                    <input 
+                      type="file" 
+                      accept=".png,.jpg,.jpeg,.webp" 
+                      onChange={handleEventFlexUpload} 
+                      className="text-xs text-stone-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                    />
+                    {eventFlexBase64 && (
+                      <div className="flex items-center gap-3 bg-stone-950 p-2 rounded-xl border border-orange-500/40">
+                        <img src={eventFlexBase64} alt="Flex Preview" className="h-10 w-16 object-cover rounded-lg"/>
+                        <span className="text-[11px] text-stone-200 truncate flex-1 font-bold">{eventFlexName || 'Event Flex Poster'}</span>
+                        <button type="button" onClick={() => { setEventFlexName(''); setEventFlexBase64(''); }} className="text-stone-400 hover:text-red-400 text-xs">✕</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -2233,22 +2530,119 @@ Your department moderator will review and approve the request, and you will inst
               )}
             </div>
 
-            {/* Section 3: ADMIN VENUE CAPACITY & TECH SPECS MANAGER */}
-            <div className={`border rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 ${theme === 'light' ? 'bg-amber-100/90 border-amber-300' : 'bg-stone-950/80 border-stone-800'}`}>
-              <div className="border-b border-amber-500/20 pb-4">
-                <h3 className={`text-base font-black uppercase tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-amber-950' : 'text-amber-400'}`}>
-                  <Sliders size={20}/> Admin Control: Venue Seating Capacity & Installed Tech Manager
-                </h3>
-                <p className={`text-xs mt-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
-                  Dynamically adjust seating capacities, add or remove installed AV tech specs, or set maintenance status for any Vidyalankar Dnyanpeeth Trust venue.
-                </p>
+            {/* Section 3: ADMIN VENUE CAPACITY, LOCATION IMAGES & REGISTRY MANAGER */}
+            <div className={`border rounded-3xl p-6 sm:p-8 shadow-xl space-y-8 ${theme === 'light' ? 'bg-amber-100/90 border-amber-300' : 'bg-stone-950/80 border-stone-800'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-500/20 pb-4">
+                <div>
+                  <h3 className={`text-base font-black uppercase tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-amber-950' : 'text-amber-400'}`}>
+                    <Sliders size={20}/> Admin Control: Campus Venues, Labs & Location Images Manager
+                  </h3>
+                  <p className={`text-xs mt-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
+                    Add new classrooms or labs, update seating capacities, edit location photos, configure AV equipment, or remove venues.
+                  </p>
+                </div>
+
+                <button 
+                  onClick={handlePruneDemoData}
+                  className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <RefreshCw size={13}/> <span>Prune Expired Data (Real-time Sync)</span>
+                </button>
               </div>
 
+              {/* Form A: ADD NEW VENUE / CLASSROOM / LAB */}
+              <form onSubmit={handleCreateNewVenue} className={`p-5 rounded-2xl border ${theme === 'light' ? 'bg-white border-amber-200 shadow-sm' : 'bg-stone-900/80 border-stone-800'}`}>
+                <h4 className={`text-xs font-black uppercase tracking-wider mb-4 flex items-center gap-2 ${theme === 'light' ? 'text-amber-950' : 'text-stone-200'}`}>
+                  <Plus size={15} className="text-emerald-500"/> Add New Campus Venue / Classroom / Lab
+                </h4>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Venue / Room / Lab Name</label>
+                    <input 
+                      type="text" 
+                      value={adminNewVenueName} 
+                      onChange={(e) => setAdminNewVenueName(e.target.value)} 
+                      placeholder="e.g. Lab 304 Cloud Computing" 
+                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Seating Capacity</label>
+                    <input 
+                      type="number" 
+                      value={adminNewVenueCapacity} 
+                      onChange={(e) => setAdminNewVenueCapacity(e.target.value)} 
+                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Building & Floor Location</label>
+                    <input 
+                      type="text" 
+                      value={adminNewVenueLocation} 
+                      onChange={(e) => setAdminNewVenueLocation(e.target.value)} 
+                      placeholder="e.g. M Block 3rd Floor" 
+                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Location Image URL</label>
+                    <input 
+                      type="url" 
+                      value={adminNewVenueImageUrl} 
+                      onChange={(e) => setAdminNewVenueImageUrl(e.target.value)} 
+                      placeholder="https://images.unsplash.com/..." 
+                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Installed AV Tech Specs (Comma-separated)</label>
+                    <input 
+                      type="text" 
+                      value={adminNewVenueTechString} 
+                      onChange={(e) => setAdminNewVenueTechString(e.target.value)} 
+                      placeholder="HD Projector, Smart Audio, Laser Pointer, AC" 
+                      className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div className="flex items-end">
+                    <button 
+                      type="submit" 
+                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus size={15}/> Add Venue to Registry
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Form B: EDIT / REMOVE EXISTING VENUES */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 
                 {/* Select Venue to Edit */}
                 <div>
-                  <label className={`text-[11px] font-bold uppercase block mb-2 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Select Venue to Edit</label>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className={`text-[11px] font-bold uppercase ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Select Venue to Edit or Remove</label>
+                    <button 
+                      type="button" 
+                      onClick={() => {
+                        const target = venues.find(v => v.id === adminSelectedVenueId);
+                        if (target) handleDeleteVenue(target.id, target.name);
+                      }}
+                      className="text-[10px] text-red-400 hover:text-red-300 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 size={12}/> Delete Venue
+                    </button>
+                  </div>
+
                   <select 
                     value={adminSelectedVenueId} 
                     onChange={(e) => {
@@ -2257,12 +2651,14 @@ Your department moderator will review and approve the request, and you will inst
                       if (target) {
                         setAdminCapacityInput(target.capacity);
                         setAdminStatusInput(target.status);
+                        setAdminLocationInput(target.location || '');
+                        setAdminImageUrlInput(target.imageUrl || '');
                       }
                     }} 
                     className={`w-full p-3 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
                   >
                     {venues.map(v => (
-                      <option key={v.id} value={v.id}>{v.name} ({v.capacity} seats)</option>
+                      <option key={v.id} value={v.id}>{v.name} ({v.capacity} seats) — {v.location || 'Campus'}</option>
                     ))}
                   </select>
 
@@ -2292,19 +2688,56 @@ Your department moderator will review and approve the request, and you will inst
                     </div>
                   </div>
 
+                  {/* Location & Image Inputs */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Building & Floor</label>
+                      <input 
+                        type="text" 
+                        value={adminLocationInput} 
+                        onChange={(e) => setAdminLocationInput(e.target.value)} 
+                        className={`w-full p-2.5 rounded-xl text-xs font-semibold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`} 
+                      />
+                    </div>
+
+                    <div>
+                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Image Photo URL</label>
+                      <input 
+                        type="url" 
+                        value={adminImageUrlInput} 
+                        onChange={(e) => setAdminImageUrlInput(e.target.value)} 
+                        className={`w-full p-2.5 rounded-xl text-xs font-semibold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`} 
+                      />
+                    </div>
+                  </div>
+
                   <button 
                     onClick={handleUpdateAdminVenue} 
-                    className="mt-4 w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
+                    className="mt-4 w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Check size={16}/> Save Capacity & Status Updates
+                    <Check size={16}/> Save Capacity, Location & Photo Updates
                   </button>
                 </div>
 
                 {/* Tech Equipment Specs Editor */}
-                <div className="bg-stone-900/60 p-4 rounded-2xl border border-stone-800 space-y-3">
-                  <label className="text-[11px] font-bold text-stone-400 uppercase block">Installed Tech & AV Equipment Specs</label>
+                <div className="bg-stone-900/60 p-5 rounded-2xl border border-stone-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-stone-400 uppercase block">Installed Tech & AV Equipment Specs</label>
+                    {venues.find(v => v.id === adminSelectedVenueId)?.imageUrl && (
+                      <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
+                        <CheckCircle2 size={11}/> Photo Active
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Selected Venue Image Thumbnail */}
+                  {venues.find(v => v.id === adminSelectedVenueId)?.imageUrl && (
+                    <div className="h-28 w-full rounded-xl overflow-hidden border border-stone-700 relative">
+                      <img src={venues.find(v => v.id === adminSelectedVenueId)?.imageUrl} alt="Venue Preview" className="w-full h-full object-cover"/>
+                    </div>
+                  )}
                   
-                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar">
+                  <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto custom-scrollbar">
                     {venues.find(v => v.id === adminSelectedVenueId)?.tech.map((t, idx) => (
                       <span key={idx} className="bg-stone-950 border border-stone-700 text-stone-200 text-xs px-3 py-1 rounded-xl flex items-center gap-2 font-bold">
                         {t}
@@ -2323,7 +2756,7 @@ Your department moderator will review and approve the request, and you will inst
                       placeholder="Add new tech (e.g. 4K Laser Projector)..." 
                       className="flex-1 bg-stone-950 border border-stone-700 px-3 py-2.5 rounded-xl text-xs text-white outline-none" 
                     />
-                    <button onClick={handleAddTechToAdminVenue} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1">
+                    <button onClick={handleAddTechToAdminVenue} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1 cursor-pointer">
                       <Plus size={14}/> Add
                     </button>
                   </div>
@@ -2869,36 +3302,202 @@ Your department moderator will review and approve the request, and you will inst
         )}
 
         {/* ====================================================================== */}
-        {/* EVENT DETAILS MODAL (CALENDAR POPOVER) */}
+        {/* REQUISITION EDIT MODAL (FOR FACULTY / MODERATOR / ADMIN) */}
         {/* ====================================================================== */}
-        {selectedEventModal && (
-          <div className="fixed inset-0 z-100 bg-stone-950/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 animate-fade-in-up">
+        {editingBooking && (
+          <div className="fixed inset-0 z-100 bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div className={`border rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl space-y-6 animate-fade-in-up max-h-[90vh] overflow-y-auto custom-scrollbar ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-800 text-white'}`}>
               
-              <div className="flex items-start justify-between gap-4 border-b border-stone-800 pb-4">
+              <div className="flex items-start justify-between gap-4 border-b border-amber-500/20 pb-4">
                 <div>
-                  <span className="bg-orange-500/20 text-orange-400 border border-orange-500/30 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider mb-2 inline-block">
-                    {selectedEventModal.institute} - Approved Event
+                  <span className="bg-orange-500/20 text-orange-600 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider mb-2 inline-block">
+                    Requisition Editor &bull; #{editingBooking.id}
                   </span>
-                  <h3 className="text-xl font-black text-white">{selectedEventModal.event_name}</h3>
+                  <h3 className={`text-xl font-black ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>
+                    Edit Requisition Details
+                  </h3>
                 </div>
 
-                <button onClick={() => setSelectedEventModal(null)} className="text-stone-400 hover:text-white p-2 rounded-xl bg-stone-800">
+                <button onClick={() => setEditingBooking(null)} className={`p-2 rounded-xl border cursor-pointer ${theme === 'light' ? 'bg-amber-200/80 border-amber-300 text-amber-950' : 'bg-stone-800 border-stone-700 text-stone-300'}`}>
                   ✕
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs text-stone-300">
-                <p><strong>Venue:</strong> {selectedEventModal.venue}</p>
-                <p><strong>Date & Time:</strong> {moment(selectedEventModal.start_time).format('D MMM YYYY, h:mm A')} - {moment(selectedEventModal.end_time).format('h:mm A')}</p>
-                <p><strong>Coordinator:</strong> {selectedEventModal.coordinator} ({selectedEventModal.user_email})</p>
-                <p><strong>Audience:</strong> {selectedEventModal.attendees}</p>
+              <form onSubmit={handleSaveRequisitionEdit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Activity / Event Name</label>
+                    <input 
+                      type="text" 
+                      value={editingBooking.event_name || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, event_name: e.target.value })}
+                      className={`w-full p-3 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Coordinator Name</label>
+                    <input 
+                      type="text" 
+                      value={editingBooking.coordinator || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, coordinator: e.target.value })}
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Institute</label>
+                    <select 
+                      value={editingBooking.institute || 'VSIT'} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, institute: e.target.value })}
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    >
+                      {['VSIT', 'VIT', 'VDT', 'VPT', 'VSB', 'VCP', 'VIIE'].map(inst => (
+                        <option key={inst} value={inst}>{inst}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Booked Venue(s)</label>
+                    <input 
+                      type="text" 
+                      value={editingBooking.venue || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, venue: e.target.value })}
+                      placeholder="Auditorium, M101..." 
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Classroom / Lab Details</label>
+                    <input 
+                      type="text" 
+                      value={editingBooking.classroom_lab_details || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, classroom_lab_details: e.target.value })}
+                      placeholder="e.g. M-304 IT Computer Lab" 
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Attendees Breakdown</label>
+                    <input 
+                      type="text" 
+                      value={editingBooking.attendees || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, attendees: e.target.value })}
+                      placeholder="100 Students / 5 Others" 
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>YouTube Live Stream URL</label>
+                    <input 
+                      type="url" 
+                      value={editingBooking.youtube_live_url || ''} 
+                      onChange={(e) => setEditingBooking({ ...editingBooking, youtube_live_url: e.target.value })}
+                      placeholder="https://youtube.com/watch?v=..." 
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-amber-500/20">
+                  <button 
+                    type="button" 
+                    onClick={() => setEditingBooking(null)}
+                    className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${theme === 'light' ? 'bg-amber-200/80 border-amber-300 text-amber-950' : 'bg-stone-800 border-stone-700 text-stone-300'}`}
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="submit" 
+                    className="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 shadow-lg shadow-orange-500/20 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Check size={16}/> Save Requisition Changes
+                  </button>
+                </div>
+              </form>
+
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* EVENT DETAILS MODAL (CALENDAR POPOVER & EVENT FLEX VIEWER) */}
+        {/* ====================================================================== */}
+        {selectedEventModal && (
+          <div className="fixed inset-0 z-100 bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div className={`border rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-5 animate-fade-in-up max-h-[90vh] overflow-y-auto custom-scrollbar ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-800 text-white'}`}>
+              
+              {/* Event Flex Poster Preview Banner */}
+              {selectedEventModal.event_flex_url && (
+                <div className="h-48 w-full rounded-2xl overflow-hidden relative bg-stone-950 border border-stone-700 shadow-md">
+                  <img src={selectedEventModal.event_flex_url} alt="Event Flex Banner" className="w-full h-full object-cover"/>
+                  <span className="absolute top-2.5 left-2.5 bg-black/80 backdrop-blur-md px-3 py-1 rounded-xl text-xs font-black text-orange-400 border border-orange-500/30 flex items-center gap-1.5">
+                    <Sparkles size={12}/> Event Flex Poster
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-start justify-between gap-4 border-b border-amber-500/20 pb-4">
+                <div>
+                  <span className="bg-orange-500/20 text-orange-600 border border-orange-500/30 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider mb-2 inline-block">
+                    {selectedEventModal.institute} &bull; Approved Requisition
+                  </span>
+                  <h3 className={`text-xl font-black ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{selectedEventModal.event_name}</h3>
+                </div>
+
+                <button onClick={() => setSelectedEventModal(null)} className={`p-2 rounded-xl border cursor-pointer ${theme === 'light' ? 'bg-amber-200/80 border-amber-300 text-amber-950' : 'bg-stone-800 border-stone-700 text-stone-300'}`}>
+                  ✕
+                </button>
               </div>
 
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <MapPin size={15} className="text-orange-500 shrink-0"/>
+                  <span><strong>Venue:</strong> {selectedEventModal.venue}</span>
+                  {selectedEventModal.classroom_lab_details && (
+                    <span className="text-amber-500 font-bold">({selectedEventModal.classroom_lab_details})</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Clock size={15} className="text-amber-500 shrink-0"/>
+                  <span><strong>Schedule (IST):</strong> {moment(selectedEventModal.start_time).format('D MMM YYYY, h:mm A')} - {moment(selectedEventModal.end_time).format('h:mm A')}</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <User size={15} className="text-blue-500 shrink-0"/>
+                  <span><strong>Coordinator:</strong> {selectedEventModal.coordinator} ({selectedEventModal.user_email})</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Users size={15} className="text-emerald-500 shrink-0"/>
+                  <span><strong>Audience:</strong> {selectedEventModal.attendees}</span>
+                </div>
+              </div>
+
+              {/* Attached Budget Doc Link */}
+              {selectedEventModal.budget_doc_url && (
+                <div className="p-3 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-emerald-400 font-bold flex items-center gap-1.5 truncate">
+                    <FileText size={14}/> Budget Sheet: {selectedEventModal.budget_doc_name || 'Document'}
+                  </span>
+                  <a href={selectedEventModal.budget_doc_url} download={selectedEventModal.budget_doc_name || 'Budget_Document'} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shrink-0">
+                    Download
+                  </a>
+                </div>
+              )}
+
               {selectedEventModal.items?.requirements && (
-                <div className="bg-stone-950 p-4 rounded-2xl border border-stone-800">
-                  <span className="text-[10px] font-bold text-stone-400 uppercase block mb-2">Logistics Checklist</span>
-                  <ul className="text-xs text-stone-300 space-y-1">
+                <div className={`p-4 rounded-2xl border ${theme === 'light' ? 'bg-white border-amber-200' : 'bg-stone-950 border-stone-800'}`}>
+                  <span className={`text-[10px] font-bold uppercase block mb-2 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Verified Logistics Checklist</span>
+                  <ul className="text-xs space-y-1">
                     {Object.entries(selectedEventModal.items.requirements).map(([k, v]) => (
                       <li key={k}>• <strong>{k}:</strong> {v}</li>
                     ))}
@@ -2906,9 +3505,9 @@ Your department moderator will review and approve the request, and you will inst
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-stone-800">
-                <button onClick={() => generateGatePass(selectedEventModal)} className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-orange-500/30">
-                  <Download size={16}/> Download PDF Receipt
+              <div className="flex justify-end gap-3 pt-3 border-t border-amber-500/20">
+                <button onClick={() => generateGatePass(selectedEventModal)} className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs px-5 py-3 rounded-2xl flex items-center gap-2 shadow-lg shadow-orange-500/30 cursor-pointer">
+                  <Download size={16}/> Download PDF Gate Pass
                 </button>
               </div>
             </div>

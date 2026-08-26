@@ -331,16 +331,17 @@ export default function RootLayout({ children }) {
             </div>
           </div>
 
-          <div className="absolute inset-0 brick-grid-texture pointer-events-none opacity-40"></div>
-          <div className="absolute inset-0 bg-radial from-transparent via-[#07080c]/70 to-[#07080c]/95 pointer-events-none backdrop-blur-[3px]"></div>
+          <div className="absolute inset-0 brick-grid-texture pointer-events-none opacity-30"></div>
+          <div className="absolute inset-0 bg-radial from-transparent via-[#07080c]/80 to-[#07080c]/95 pointer-events-none backdrop-blur-[2px]"></div>
           
-          <div className="absolute top-[-20%] left-[-10%] w-[550px] h-[550px] bg-gradient-to-br from-orange-600/35 via-amber-500/20 to-transparent rounded-full blur-[140px] pointer-events-none animate-pulse"></div>
-          <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-gradient-to-tl from-indigo-600/35 via-purple-600/25 to-transparent rounded-full blur-[150px] pointer-events-none"></div>
+          <div className="absolute top-[-25%] left-[-15%] w-[650px] h-[650px] bg-gradient-to-br from-orange-600/30 via-amber-500/20 to-transparent rounded-full blur-[150px] pointer-events-none animate-pulse"></div>
+          <div className="absolute bottom-[-25%] right-[-15%] w-[650px] h-[650px] bg-gradient-to-tl from-indigo-600/30 via-purple-600/20 to-transparent rounded-full blur-[160px] pointer-events-none"></div>
 
-          <div className="w-full max-w-[540px] bg-[#10121b]/90 backdrop-blur-3xl border border-white/15 rounded-[38px] shadow-[0_25px_80px_rgba(0,0,0,0.85)] p-6 sm:p-10 relative z-10 animate-fade-in-up max-h-[92vh] overflow-y-auto custom-scrollbar">
+          <div className="w-full max-w-[480px] bg-[#10121b]/95 backdrop-blur-3xl border border-white/15 rounded-[36px] shadow-[0_30px_90px_rgba(0,0,0,0.9)] p-7 sm:p-10 relative z-10 animate-fade-in-up">
             
+            {/* Trust Emblem Badge */}
             <div className="flex justify-center mb-6">
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/[0.05] border border-white/10 shadow-inner backdrop-blur-md">
+              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/[0.06] border border-amber-500/30 shadow-inner backdrop-blur-md animate-float">
                 <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-400 animate-ping"></div>
                 <span className="text-[11px] font-black tracking-[0.2em] text-orange-400 uppercase">
                   Vidyalankar Dnyanpeeth Trust
@@ -348,31 +349,32 @@ export default function RootLayout({ children }) {
               </div>
             </div>
 
-            <div className="text-center space-y-2 mb-6">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase leading-tight bg-gradient-to-r from-white via-stone-100 to-stone-300 bg-clip-text text-transparent">
+            {/* Portal Title & Short Animated Narrative */}
+            <div className="text-center space-y-3 mb-8">
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase leading-tight bg-gradient-to-r from-white via-amber-100 to-orange-200 bg-clip-text text-transparent">
                 Spatial Requisition Portal
               </h1>
               <p className="text-stone-300 text-xs font-medium leading-relaxed max-w-sm mx-auto">
-                Centralized campus portal for venue scheduling, departmental coordination, and event requisitions across Vidyalankar Dnyanpeeth Trust.
+                Official centralized campus portal for auditorium, seminar hall, and classroom requisitions. Authenticate with your institutional account to access real-time scheduling, department moderation, and live event broadcasting.
               </p>
             </div>
 
             {authError && (
-              <div className="mb-5 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-medium flex items-start gap-2.5 leading-relaxed animate-fade-in">
+              <div className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-medium flex items-start gap-2.5 leading-relaxed animate-fade-in">
                 <AlertCircle size={18} className="shrink-0 text-red-400 mt-0.5" />
                 <div className="flex-1">
-                  <p className="font-bold text-red-300">Sign In Error</p>
+                  <p className="font-bold text-red-300">Sign In Notice</p>
                   <p className="text-[11px] mt-0.5 text-stone-200">{authError}</p>
                 </div>
               </div>
             )}
 
-            <div className="space-y-4">
-              {/* PRIMARY: Microsoft Azure AD SSO */}
+            {/* Clean Microsoft 365 Azure SSO Action */}
+            <div className="space-y-5">
               <button 
                 type="button" 
                 onClick={handleMicrosoftLogin} 
-                className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600 transition-all duration-300 shadow-[0_10px_35px_rgba(37,99,235,0.4)] border border-blue-400/40 flex items-center justify-center gap-3 active:scale-[0.98] group cursor-pointer"
+                className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600 transition-all duration-300 shadow-[0_12px_40px_rgba(37,99,235,0.45)] border border-blue-400/40 flex items-center justify-center gap-3 active:scale-[0.98] group cursor-pointer"
               >
                 <svg className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform duration-300" viewBox="0 0 23 23">
                   <path fill="#f35325" d="M1 1h10v10H1z"/>
@@ -383,129 +385,63 @@ export default function RootLayout({ children }) {
                 <span>Sign in with Microsoft 365</span>
               </button>
 
-              <div className="flex items-center gap-3 my-3">
-                <div className="h-px bg-white/10 flex-1"></div>
-                <span className="text-[10px] font-bold tracking-widest text-stone-400 uppercase">Or Direct Institute Access</span>
-                <div className="h-px bg-white/10 flex-1"></div>
-              </div>
-
-              {/* DIRECT INSTITUTE EMAIL LOGIN */}
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    value={directEmail}
-                    onChange={(e) => setDirectEmail(e.target.value)}
-                    placeholder="name@vsit.edu.in"
-                    className="flex-1 bg-white/[0.06] border border-white/15 px-3.5 py-2.5 rounded-xl text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-orange-500 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleDirectInstituteLogin()}
-                    className="px-4 py-2.5 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs rounded-xl border border-orange-400/30 transition-all cursor-pointer shadow-md"
-                  >
-                    Enter
-                  </button>
+              {/* Campus Feature Highlights */}
+              <div className="grid grid-cols-3 gap-2 pt-2 text-center text-[10px] font-bold text-stone-300">
+                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                  <span className="block text-sm mb-1">🏛️</span>
+                  <span>Venue Capacities</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                  <span className="block text-sm mb-1">⚡</span>
+                  <span>Conflict Guard</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                  <span className="block text-sm mb-1">🎥</span>
+                  <span>Live Streams</span>
                 </div>
               </div>
 
-              {/* 1-CLICK DEMO / TEST PROFILES */}
-              <div className="pt-2">
-                <p className="text-[10px] font-black uppercase tracking-wider text-stone-400 mb-2 text-center">
-                  Quick Access Institute Profiles
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDirectInstituteLogin('sujal.bhosle1@vsit.edu.in')}
-                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-amber-500/30 text-left transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-white group-hover:text-amber-400">Sujal Bhosle</span>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Master Admin</span>
-                    </div>
-                    <p className="text-[10px] text-stone-400 truncate mt-0.5">sujal.bhosle1@vsit.edu.in</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDirectInstituteLogin('asif.rampurawala@vsit.edu.in')}
-                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-amber-500/30 text-left transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-white group-hover:text-amber-400">Dr. Asif R.</span>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Master Admin</span>
-                    </div>
-                    <p className="text-[10px] text-stone-400 truncate mt-0.5">asif.rampurawala@vsit.edu.in</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDirectInstituteLogin('media.admin@vsit.edu.in')}
-                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-white/10 text-left transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-white group-hover:text-blue-400">Media Admin</span>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Moderator</span>
-                    </div>
-                    <p className="text-[10px] text-stone-400 truncate mt-0.5">media.admin@vsit.edu.in</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDirectInstituteLogin('faculty.demo@vsit.edu.in')}
-                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-white/10 text-left transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-white group-hover:text-emerald-400">Faculty Member</span>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Faculty</span>
-                    </div>
-                    <p className="text-[10px] text-stone-400 truncate mt-0.5">faculty.demo@vsit.edu.in</p>
-                  </button>
-                </div>
-              </div>
-
-              {/* AZURE OAUTH SETUP & TROUBLESHOOTING DRAWER */}
+              {/* Offline / Emergency Direct Login (Subtle Accordion) */}
               <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setShowConfigHelper(!showConfigHelper)}
-                  className="text-[10px] text-stone-400 hover:text-stone-200 underline font-semibold flex items-center justify-center gap-1 w-full text-center cursor-pointer transition-colors"
+                  className="text-[10px] text-stone-500 hover:text-stone-400 underline font-medium flex items-center justify-center gap-1 w-full text-center cursor-pointer transition-colors"
                 >
-                  <span>{showConfigHelper ? "Hide Azure AD OAuth Setup Guide" : "Microsoft Azure SSO Setup & Troubleshooting"}</span>
+                  <span>{showConfigHelper ? "Hide direct email login" : "Alternative institute email access"}</span>
                 </button>
 
                 {showConfigHelper && (
-                  <div className="mt-3 p-4 rounded-2xl bg-black/70 border border-amber-500/30 text-[11px] text-stone-300 space-y-2.5 text-left animate-fade-in">
-                    <p className="font-bold text-amber-400 flex items-center gap-1.5 text-xs">
-                      <ShieldCheck size={15}/> Fix "Unable to exchange external code" (Azure + Supabase):
-                    </p>
-                    <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-stone-200">
-                      <li>
-                        <b>Client Secret Value (Most Common Mistake):</b> In Azure Portal → <i>Certificates & secrets</i>, copy the <u>Value</u> column (e.g. <code className="text-amber-300 font-mono">abc12~...</code>), <b>NOT</b> the <i>Secret ID</i> UUID, into Supabase <b>Azure Secret</b>.
-                      </li>
-                      <li>
-                        <b>Tenant URL:</b> In Supabase Azure settings, set <b>Azure Tenant URL</b> to <code className="text-orange-400 font-mono select-all bg-stone-900 px-1 py-0.5 rounded">https://login.microsoftonline.com/&lt;your-directory-tenant-id&gt;</code> (or <code className="text-orange-400 font-mono">https://login.microsoftonline.com/common</code>).
-                      </li>
-                      <li>
-                        <b>Azure Redirect URI (Must be Web):</b> In Azure Portal → <i>App registrations</i> → <i>Authentication</i> → Ensure <code className="text-orange-400 font-mono select-all bg-stone-900 px-1 py-0.5 rounded">https://jfmgwjkdwclyieiyysfl.supabase.co/auth/v1/callback</code> is added under <b>Web</b> (NOT SPA).
-                      </li>
-                      <li>
-                        <b>Supabase Allowed Redirects:</b> In Supabase → <i>Authentication</i> → <i>URL Configuration</i>, add <code className="text-emerald-400 font-mono">https://venue-booking-app-rose.vercel.app/**</code>.
-                      </li>
-                    </ol>
+                  <div className="mt-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2 animate-fade-in">
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={directEmail}
+                        onChange={(e) => setDirectEmail(e.target.value)}
+                        placeholder="name@vsit.edu.in"
+                        className="flex-1 bg-stone-950 border border-white/15 px-3 py-2 rounded-xl text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-orange-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleDirectInstituteLogin()}
+                        className="px-3.5 py-2 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs rounded-xl cursor-pointer"
+                      >
+                        Enter
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-white/10 text-center">
-                <p className="text-[11px] text-stone-400 font-semibold tracking-wider">
+              {/* Branding Footer */}
+              <div className="pt-4 border-t border-white/10 text-center">
+                <p className="text-[11px] text-stone-400 font-semibold">
                   Made by <strong className="text-amber-400 font-bold">Vidyalankar School of Information Technology</strong> for <strong className="text-white font-bold">Vidyalankar Dnyanpeeth Trust</strong>
                 </p>
               </div>
             </div>
-
           </div>
+
         </body>
       </html>
     );
