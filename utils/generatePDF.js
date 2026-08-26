@@ -45,10 +45,12 @@ export const generateGatePass = (booking, returnBlob = false) => {
     ["Activity / Event", booking.event_name || booking.activity_name || "N/A"],
     ["Institute / Unit", booking.institute || "VDT"],
     ["Venue(s) Allocated", booking.venue || booking.venues?.name || "N/A"],
+    ...(booking.classroom_lab_details ? [["Classroom / Lab Spec", booking.classroom_lab_details]] : []),
     ["Date & Duration", `${booking.event_date || (booking.start_time ? booking.start_time.split('T')[0] : 'N/A')}`],
-    ["Timing (IST)", `${booking.start_time ? new Date(booking.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'N/A'} - ${booking.end_time ? new Date(booking.end_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'N/A'}`],
+    ["Timing (IST with Prep)", `${booking.start_time ? new Date(booking.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'N/A'} - ${booking.end_time ? new Date(booking.end_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'N/A'}`],
     ["Faculty Coordinator", `${booking.coordinator || booking.teacher_coordinator || "N/A"} (${booking.user_email || 'N/A'})`],
-    ["Expected Audience", booking.attendees || "Students & Faculty"]
+    ["Expected Audience", booking.attendees || "Students & Faculty"],
+    ["Budget Document", booking.budget_doc_name ? `Attached (${booking.budget_doc_name})` : "Standard Institute Budget"]
   ];
 
   autoTable(doc, {

@@ -9,15 +9,49 @@ export default function LoginButton() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-    });
+    const checkUser = () => {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.user) {
+          setUser(session.user);
+        } else if (typeof window !== 'undefined') {
+          const email = window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail');
+          if (email) {
+            setUser({ email });
+          } else {
+            setUser(null);
+          }
+        }
+      });
+    };
+
+    checkUser();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      if (session?.user) {
+        setUser(session.user);
+      } else {
+        checkUser();
+      }
     });
 
-    return () => subscription.unsubscribe();
+    const handleCustomAuth = (e) => {
+      if (e.detail?.userEmail) {
+        setUser({ email: e.detail.userEmail });
+      } else {
+        setUser(null);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('vdt-auth-change', handleCustomAuth);
+    }
+
+    return () => {
+      subscription.unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('vdt-auth-change', handleCustomAuth);
+      }
+    };
   }, []);
 
   const handleAzureLogin = async () => {

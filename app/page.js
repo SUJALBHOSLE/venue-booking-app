@@ -17,7 +17,11 @@ import { generateGatePass } from '@/utils/generatePDF';
 import LoginButton from '@/components/LoginButton';
 import ThemeToggle from '@/components/ThemeToggle';
 import InteractiveCalendarWidget from '@/components/InteractiveCalendarWidget';
-import { getUserRolesRegistry, setUserRoleRights, removeUserRoleRights, resolveUserRole, getAllUserProfiles, getUserProfile, adminUpdateUserProfile, performCompleteLogout } from '@/lib/accessControl';
+import { 
+  getUserRolesRegistry, setUserRoleRights, removeUserRoleRights, resolveUserRole, 
+  getAllUserProfiles, getUserProfile, adminUpdateUserProfile, performCompleteLogout,
+  isMasterAdmin, canModifyRole 
+} from '@/lib/accessControl';
 
 const SignatureCanvas = dynamic(() => import('react-signature-canvas'), { ssr: false });
 
@@ -72,7 +76,7 @@ const REQUIREMENTS = [
   { id: 'videoRec', label: '4K Video Recording', icon: <Video size={14}/>, category: 'Media' },
   { id: 'liveStream', label: 'Live Streaming Setup', icon: <Video size={14}/>, category: 'Media' },
   { id: 'photography', label: 'Event Photography Coverage', icon: <Camera size={14}/>, category: 'Media' },
-  { id: 'lamp', label: 'Inauguration Lamp & Brass Samai', icon: <Zap size={14}/>, category: 'Stage' },
+  { id: 'lamp', label: 'Inauguration Lamp', icon: <Zap size={14}/>, category: 'Stage' },
   { id: 'stage', label: 'Stage Design & VIP Chairs', icon: <LayoutGrid size={14}/>, hasDetails: true, category: 'Stage' },
   { id: 'lights', label: 'Special Stage Lighting / Focus Lights', icon: <Lightbulb size={14}/>, hasDetails: true, category: 'Stage' },
   { id: 'electrical', label: 'Additional Electrical 3-Phase Power', icon: <Zap size={14}/>, category: 'Electrical' },
@@ -220,6 +224,16 @@ export default function RequisitionPortal() {
   // Theme State
   const [theme, setTheme] = useState('dark');
 
+  // Classroom / Lab Details & Budget Doc States
+  const [classroomLabDetails, setClassroomLabDetails] = useState('');
+  const [budgetDocBase64, setBudgetDocBase64] = useState('');
+  const [budgetDocName, setBudgetDocName] = useState('');
+
+  // Clearance Authority Filter States
+  const [clearanceSearch, setClearanceSearch] = useState('');
+  const [clearanceInstituteFilter, setClearanceInstituteFilter] = useState('ALL');
+  const [clearanceStatusFilter, setClearanceStatusFilter] = useState('ALL');
+
   // AI Chatbot State
   const [chatMessages, setChatMessages] = useState([
     { sender: 'bot', text: '👋 Hi there! I am your Vidyalankar Campus Assistant.\n\nI can help you book venues, find halls matching your guest count, check AV & projector tech, and guide you through the approval process.\n\nHow can I help you today?' }
@@ -357,6 +371,9 @@ export default function RequisitionPortal() {
     if (!cleanEmail || !cleanEmail.includes('@')) {
       return alert("⚠️ Please enter a valid Outlook / Institute email address.");
     }
+    if (newUserRoleInput === 'admin' && !isMasterAdmin(userEmail)) {
+      return alert("⚠️ Master Admin privileges required to assign Administrator role rights.");
+    }
     const updated = setUserRoleRights(cleanEmail, newUserRoleInput, newUserNameInput.trim());
     setUserRolesRegistry(updated);
     setNewUserEmailInput('');
@@ -365,6 +382,12 @@ export default function RequisitionPortal() {
   };
 
   const handleUpdateRole = (email, newRole) => {
+    if (!canModifyRole(userEmail, email)) {
+      return alert("⚠️ Master Admin privileges required to modify this user's administrative rights.");
+    }
+    if (newRole === 'admin' && !isMasterAdmin(userEmail)) {
+      return alert("⚠️ Master Admin privileges required to promote users to Administrator.");
+    }
     const updated = setUserRoleRights(email, newRole);
     setUserRolesRegistry(updated);
     if (userEmail && userEmail.toLowerCase() === email.toLowerCase()) {
@@ -375,6 +398,9 @@ export default function RequisitionPortal() {
   };
 
   const handleRemoveRole = (email) => {
+    if (!canModifyRole(userEmail, email)) {
+      return alert("⚠️ Master Admin privileges required to revoke administrative rights.");
+    }
     if (confirm(`Are you sure you want to revoke custom rights for ${email}? (They will default to Faculty role)`)) {
       const updated = removeUserRoleRights(email);
       setUserRolesRegistry(updated);
@@ -500,6 +526,99 @@ Your department moderator will review and approve the request, and you will inst
     } : v));
   };
 
+  const handleBudgetFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      return alert("⚠️ File size exceeds 10MB limit. Please upload a smaller document.");
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setBudgetDocBase64(event.target.result);
+      setBudgetDocName(file.name);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // --- BULK EXPORTS FOR ADMIN & CLEARANCE AUTHORITY ---
+  const handleBulkExportCSV = () => {
+    if (bookings.length === 0) return alert("No bookings available to export.");
+    const headers = ["ID", "Institute", "Event Name", "Coordinator", "Email", "Venue(s)", "Classroom/Lab Details", "Start Time", "End Time", "Attendees", "Status", "Budget Document", "Live Stream URL", "Created At"];
+    const rows = bookings.map(b => [
+      `"${b.id}"`,
+      `"${b.institute || ''}"`,
+      `"${(b.event_name || '').replace(/"/g, '""')}"`,
+      `"${(b.coordinator || '').replace(/"/g, '""')}"`,
+      `"${b.user_email || ''}"`,
+      `"${(b.venue || '').replace(/"/g, '""')}"`,
+      `"${(b.classroom_lab_details || 'N/A').replace(/"/g, '""')}"`,
+      `"${b.start_time || ''}"`,
+      `"${b.end_time || ''}"`,
+      `"${(b.attendees || '').replace(/"/g, '""')}"`,
+      `"${b.status || ''}"`,
+      `"${b.budget_doc_name ? 'Yes (' + b.budget_doc_name + ')' : 'No'}"`,
+      `"${b.youtube_live_url || ''}"`,
+      `"${b.created_at || ''}"`
+    ]);
+
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `VDT_Master_Bookings_Report_${moment().format('YYYYMMDD_HHmm')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleBulkExportPDF = async () => {
+    if (bookings.length === 0) return alert("No bookings available to export.");
+    try {
+      const { default: jsPDF } = await import('jspdf');
+      const { default: autoTable } = await import('jspdf-autotable');
+      const doc = new jsPDF('landscape');
+      const pageWidth = doc.internal.pageSize.getWidth();
+
+      doc.setFillColor(249, 115, 22);
+      doc.rect(0, 0, pageWidth, 24, 'F');
+      doc.setFontSize(14);
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.text("VIDYALANKAR DNYANPEETH TRUST - MASTER VENUE BOOKING REGISTER", pageWidth / 2, 12, { align: "center" });
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Official Requisition Audit Report | Exported on: ${moment().format('DD MMM YYYY, hh:mm A')}`, pageWidth / 2, 19, { align: "center" });
+
+      const tableBody = bookings.map((b, idx) => [
+        idx + 1,
+        b.id,
+        b.institute || 'VDT',
+        b.event_name || 'N/A',
+        b.venue || 'N/A',
+        b.classroom_lab_details || 'N/A',
+        b.start_time ? moment(b.start_time).format('DD/MM/YY hh:mm A') : 'N/A',
+        b.coordinator || 'N/A',
+        (b.status || 'pending').toUpperCase(),
+        b.budget_doc_name ? `Yes (${b.budget_doc_name.slice(0, 15)})` : 'None'
+      ]);
+
+      autoTable(doc, {
+        startY: 30,
+        head: [['#', 'Requisition ID', 'Inst', 'Event Title', 'Venue(s)', 'Classroom/Lab', 'Schedule (IST)', 'Coordinator', 'Status', 'Budget Doc']],
+        body: tableBody,
+        theme: 'grid',
+        headStyles: { fillColor: [249, 115, 22], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+        bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+        styles: { cellPadding: 2 }
+      });
+
+      doc.save(`VDT_Master_Bookings_Register_${moment().format('YYYYMMDD')}.pdf`);
+    } catch (err) {
+      console.error("PDF generation failed:", err);
+      alert("⚠️ PDF generation error. Please try CSV export.");
+    }
+  };
+
   // --- SUBMIT DIRECT BOOKING REQUISITION ---
   const onSubmitBooking = async (data) => {
     if (selectedVenues.length === 0) return alert("⚠️ Please select at least one venue from the list.");
@@ -526,6 +645,9 @@ Your department moderator will review and approve the request, and you will inst
       institute: data.institute,
       coordinator: data.coordinatorName,
       venue: selectedVenues.join(', '),
+      classroom_lab_details: classroomLabDetails.trim() || null,
+      budget_doc_name: budgetDocName || null,
+      budget_doc_url: budgetDocBase64 || null,
       start_time: startTimeISO,
       end_time: endTimeISO,
       attendees: `${data.attendeesStudent || 0} Students / ${data.attendeesOther || 0} Others`,
@@ -547,6 +669,9 @@ Your department moderator will review and approve the request, and you will inst
     alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator for Tier-1 review.");
     reset();
     setSelectedVenues([]);
+    setClassroomLabDetails('');
+    setBudgetDocName('');
+    setBudgetDocBase64('');
     if (facultySigCanvas.current) facultySigCanvas.current.clear();
     setActiveTab('my-bookings');
   };
@@ -763,8 +888,16 @@ Your department moderator will review and approve the request, and you will inst
           <div className="flex items-center gap-2 flex-wrap">
             <div className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${theme === 'light' ? 'bg-amber-100/90 border-amber-300 text-amber-950' : 'bg-stone-950/80 border-stone-800 text-stone-300'}`}>
               <span className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>Role:</span>
-              <span className={`px-2 py-0.5 rounded-lg text-[10px] uppercase tracking-widest ${userRole === 'admin' ? 'bg-emerald-500/20 text-emerald-600 border border-emerald-500/30' : userRole === 'moderator' ? 'bg-blue-500/20 text-blue-600 border border-blue-500/30' : 'bg-orange-500/20 text-orange-600 border border-orange-500/30'}`}>
-                {userRole.toUpperCase()}
+              <span className={`px-2 py-0.5 rounded-lg text-[10px] uppercase tracking-widest ${
+                isMasterAdmin(userEmail)
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
+                  : userRole === 'admin' 
+                  ? 'bg-emerald-500/20 text-emerald-600 border border-emerald-500/30' 
+                  : userRole === 'moderator' 
+                  ? 'bg-blue-500/20 text-blue-600 border border-blue-500/30' 
+                  : 'bg-orange-500/20 text-orange-600 border border-orange-500/30'
+              }`}>
+                {isMasterAdmin(userEmail) ? '👑 MASTER ADMIN' : userRole.toUpperCase()}
               </span>
             </div>
 
@@ -897,7 +1030,7 @@ Your department moderator will review and approve the request, and you will inst
                 <div className="mt-8 pt-6 border-t border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-2 flex-wrap text-xs font-bold">
                     <span className="bg-amber-500/20 text-amber-600 px-3 py-1.5 rounded-xl border border-amber-500/30">32+ Campus Venues</span>
-                    <span className="bg-emerald-500/20 text-emerald-600 px-3 py-1.5 rounded-xl border border-emerald-500/30">2-Tier Security Clearance</span>
+                    <span className="bg-emerald-500/20 text-emerald-600 px-3 py-1.5 rounded-xl border border-emerald-500/30">Digital Approval</span>
                     <span className="bg-blue-500/20 text-blue-600 px-3 py-1.5 rounded-xl border border-blue-500/30">Live YouTube Streams</span>
                   </div>
 
@@ -1069,7 +1202,7 @@ Your department moderator will review and approve the request, and you will inst
                 <Sparkles size={24} className="text-orange-600"/> Direct Venue Booking Requisition
               </h2>
               <p className="text-xs sm:text-sm font-semibold text-amber-900 mt-1">
-                Select from campus venues with displayed seating capacities & technical AV equipment. Requisitions follow 2-tier approval (Moderator Review &rarr; Admin Final Stamp).
+                Select from campus venues with displayed seating capacities & technical AV equipment. Requisitions are forwarded to Department Moderators for review and final administrative approval.
               </p>
             </div>
 
@@ -1132,11 +1265,14 @@ Your department moderator will review and approve the request, and you will inst
                   )}
 
                   <div className="col-span-1">
-                    <label className="text-[10px] font-bold text-stone-400 uppercase block mb-1">Start Time</label>
+                    <label className="text-[10px] font-bold text-stone-400 uppercase block mb-1">
+                      Start Time <span className="text-orange-400 font-extrabold">(Includes Prep / Setup Time)</span>
+                    </label>
                     <select {...register("startTime", { required: true })} className="w-full bg-stone-900 border border-stone-700 p-3 rounded-xl text-xs font-bold text-stone-100 outline-none">
                       <option value="">Select Time</option>
                       {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
+                    <span className="text-[9px] text-stone-500 block mt-1">⚠️ Factor in sound check & stage prep.</span>
                   </div>
 
                   <div className="col-span-1">
@@ -1205,6 +1341,20 @@ Your department moderator will review and approve the request, and you will inst
                     );
                   })}
                 </div>
+
+                {/* Classroom / Lab Specific Identification Input */}
+                <div className="mt-5 p-4 rounded-2xl bg-stone-900 border border-stone-800">
+                  <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider mb-1.5 flex items-center gap-2">
+                    <Building2 size={14} className="text-orange-400"/> Classroom / Lab Name & Number (If Applicable)
+                  </label>
+                  <input 
+                    type="text" 
+                    value={classroomLabDetails} 
+                    onChange={(e) => setClassroomLabDetails(e.target.value)} 
+                    placeholder="e.g. M-304 IT Computer Lab, B-201 Seminar Classroom, or Lab 6" 
+                    className="w-full bg-stone-950 border border-stone-700 p-3 rounded-xl text-xs font-semibold text-white outline-none focus:border-orange-500 transition-colors placeholder:text-stone-600"
+                  />
+                </div>
               </div>
 
               {/* Module 4: Specific Logistics Requirements Checklist */}
@@ -1215,7 +1365,13 @@ Your department moderator will review and approve the request, and you will inst
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {REQUIREMENTS.map((req) => {
+                  {REQUIREMENTS.filter(req => {
+                    // Only show Inauguration Lamp when Auditorium is selected
+                    if (req.id === 'lamp') {
+                      return selectedVenues.some(v => v.toLowerCase().includes('auditorium'));
+                    }
+                    return true;
+                  }).map((req) => {
                     const isChecked = watch(`req_${req.id}`);
                     return (
                       <div key={req.id} className={`p-3.5 rounded-2xl border transition-all ${isChecked ? 'bg-stone-900 border-orange-500 shadow-md' : 'bg-stone-900/40 border-stone-800 hover:border-stone-700'}`}>
@@ -1245,13 +1401,43 @@ Your department moderator will review and approve the request, and you will inst
                       </div>
                     );
                   })}
+                  {!selectedVenues.some(v => v.toLowerCase().includes('auditorium')) && (
+                    <div className="col-span-full p-2.5 bg-stone-900/50 border border-stone-800 rounded-xl text-[10px] text-stone-400 italic">
+                      💡 Note: <b>"Inauguration Lamp"</b> option automatically enables when Auditorium is selected above.
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Module 5: Faculty Signature Canvas */}
+              {/* Module 5: Budget Document & Proposal Upload */}
+              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl">
+                <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-4 flex items-center gap-2 border-b border-stone-800 pb-3">
+                  <FileText size={16}/> 5. Budget Document & Proposal Upload
+                </h3>
+                <p className="text-[11px] text-stone-400 mb-3">
+                  Upload official financial budget breakdown, vendor quotation, or event approval proposal sheet (PDF, Word, Excel, or Image).
+                </p>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                  <input 
+                    type="file" 
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" 
+                    onChange={handleBudgetFileUpload} 
+                    className="text-xs text-stone-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer bg-stone-900 border border-stone-800 p-2 rounded-2xl w-full sm:w-auto"
+                  />
+                  {budgetDocName && (
+                    <div className="flex items-center gap-2 text-xs text-emerald-400 font-bold bg-emerald-950/60 px-3.5 py-2.5 rounded-xl border border-emerald-500/30">
+                      <CheckCircle2 size={14}/>
+                      <span className="truncate max-w-[200px]">{budgetDocName}</span>
+                      <button type="button" onClick={() => { setBudgetDocName(''); setBudgetDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-1 text-xs">✕</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Module 6: Faculty Signature Canvas */}
               <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl">
                 <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-4 flex items-center gap-2">
-                  <PenTool size={16}/> 5. Faculty Applicant Digital Signature
+                  <PenTool size={16}/> 6. Faculty Applicant Digital Signature
                 </h3>
                 <p className="text-[11px] text-stone-400 mb-3">Draw your signature in the box below to authorize this venue booking requisition.</p>
 
@@ -1374,7 +1560,7 @@ Your department moderator will review and approve the request, and you will inst
               <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
                 <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Approval Rate</span>
                 <span className="text-2xl sm:text-3xl font-black text-emerald-400">92.4%</span>
-                <span className="text-[10px] text-stone-400 font-bold block mt-1">2-tier verification active</span>
+                <span className="text-[10px] text-stone-400 font-bold block mt-1">Active campus moderation</span>
               </div>
 
               <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
@@ -1562,10 +1748,10 @@ Your department moderator will review and approve the request, and you will inst
           <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
             <div className="bg-blue-950/40 border border-blue-500/30 rounded-3xl p-6 text-stone-100 shadow-xl">
               <h2 className="text-xl font-black uppercase tracking-tight text-blue-300 flex items-center gap-2">
-                <UserCheck size={22} className="text-blue-400"/> Tier-1 Moderator Review & Editing Portal
+                <UserCheck size={22} className="text-blue-400"/> Department Moderator Review & Verification Portal
               </h2>
               <p className="text-xs text-blue-200/80 mt-1">
-                Moderators review faculty venue requisitions, verify technical logistics, make adjustments if needed, draw Moderator Digital Signatures, and forward to Admin.
+                Moderators review faculty venue requisitions, verify technical logistics, inspect attached budget documents, draw Moderator Digital Signatures, and forward to Admin.
               </p>
             </div>
 
@@ -1576,7 +1762,7 @@ Your department moderator will review and approve the request, and you will inst
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-800 pb-4">
                     <div>
                       <span className="bg-orange-500/20 text-orange-400 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider mb-2 inline-block">
-                        {b.institute} - Pending Tier 1 Review
+                        {b.institute} - Pending Moderator Review
                       </span>
                       <h3 className="text-lg font-black text-white">{b.event_name}</h3>
                       <p className="text-xs text-stone-400 mt-0.5">Faculty Coordinator: <strong className="text-stone-200">{b.coordinator}</strong> ({b.user_email})</p>
@@ -1599,17 +1785,36 @@ Your department moderator will review and approve the request, and you will inst
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                     <div className={`p-4 rounded-2xl border ${theme === 'light' ? 'bg-amber-50/90 border-amber-200 text-amber-950' : 'bg-stone-900/60 border-stone-800 text-white'}`}>
                       <span className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>Allocated Venues</span>
                       <span className="font-bold">{b.venue}</span>
                     </div>
+
+                    {b.classroom_lab_details && (
+                      <div className={`p-4 rounded-2xl border ${theme === 'light' ? 'bg-amber-50/90 border-amber-200 text-amber-950' : 'bg-stone-900/60 border-stone-800 text-white'}`}>
+                        <span className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>Classroom / Lab Spec</span>
+                        <span className="font-bold text-orange-400">{b.classroom_lab_details}</span>
+                      </div>
+                    )}
 
                     <div className={`p-4 rounded-2xl border ${theme === 'light' ? 'bg-amber-50/90 border-amber-200 text-amber-950' : 'bg-stone-900/60 border-stone-800 text-white'}`}>
                       <span className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>Timing (IST)</span>
                       <span className="font-bold">{moment(b.start_time).format('D MMM YYYY, h:mm A')} - {moment(b.end_time).format('h:mm A')}</span>
                     </div>
                   </div>
+
+                  {/* Attached Budget Document */}
+                  {b.budget_doc_url && (
+                    <div className="p-3.5 rounded-2xl border flex items-center justify-between gap-2 bg-emerald-950/30 border-emerald-500/30 text-xs">
+                      <span className="text-emerald-300 font-bold flex items-center gap-1.5">
+                        <FileText size={15}/> Attached Event Budget: <strong>{b.budget_doc_name || 'Document'}</strong>
+                      </span>
+                      <a href={b.budget_doc_url} download={b.budget_doc_name || 'Budget_Document'} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-md">
+                        <Download size={13}/> Download & Review
+                      </a>
+                    </div>
+                  )}
 
                   {b.modification_reason && (
                     <div className={`p-3.5 rounded-2xl border text-xs ${theme === 'light' ? 'bg-amber-100/90 border-amber-300 text-amber-950' : 'bg-amber-950/30 border-amber-500/30 text-amber-200'}`}>
@@ -1658,7 +1863,7 @@ Your department moderator will review and approve the request, and you will inst
                       </button>
 
                       <button onClick={() => handleModeratorApprove(b)} className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md flex items-center gap-2">
-                        <UserCheck size={16}/> Forward to Admin (Tier-2)
+                        <UserCheck size={16}/> Endorse & Forward to Admin
                       </button>
 
                       <button onClick={() => handleModeratorDirectFinalApprove(b)} className="px-6 py-2.5 rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/30 flex items-center gap-2">
@@ -1685,21 +1890,55 @@ Your department moderator will review and approve the request, and you will inst
         {activeTab === 'admin' && userRole === 'admin' && (
           <div className="animate-fade-in-up space-y-8 max-w-5xl mx-auto">
             
+            {/* Section 0: BULK DOWNLOAD & REQUISITION AUDIT EXPORT SUITE */}
+            <div className={`rounded-3xl p-6 shadow-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${theme === 'light' ? 'bg-gradient-to-r from-amber-200/90 via-orange-100 to-amber-100 border-amber-300' : 'bg-stone-950/90 border-stone-800'}`}>
+              <div>
+                <h3 className={`text-base font-black uppercase tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>
+                  <Download size={18} className="text-orange-500"/> Bulk Requisition Exports & Master Register
+                </h3>
+                <p className={`text-xs mt-0.5 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
+                  Export all booking data, logistics specs, budget documents, and approval histories in one click.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button 
+                  onClick={handleBulkExportCSV}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer active:scale-95"
+                >
+                  <FileText size={14}/> <span>Bulk Export CSV</span>
+                </button>
+                <button 
+                  onClick={handleBulkExportPDF}
+                  className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer active:scale-95"
+                >
+                  <Download size={14}/> <span>Master PDF Register</span>
+                </button>
+              </div>
+            </div>
+
             {/* Section 1: USER ACCESS CONTROL & RIGHTS MANAGEMENT */}
             <div className={`rounded-3xl p-6 sm:p-8 shadow-xl border ${theme === 'light' ? 'bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 border-amber-300 text-amber-950' : 'bg-stone-950/90 border-stone-800 text-white'}`}>
               <div className="border-b border-amber-500/20 pb-4 mb-6">
-                <div className="flex items-center gap-2">
-                  <span className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-2 rounded-xl shadow-md">
-                    <ShieldCheck size={20} />
-                  </span>
-                  <div>
-                    <h3 className={`text-lg font-black uppercase tracking-tight ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>
-                      User Access Control & Rights Management
-                    </h3>
-                    <p className={`text-xs font-semibold ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
-                      Assign Outlook user IDs as Admin, Moderator, or Faculty. Manage role rights dynamically.
-                    </p>
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-2 rounded-xl shadow-md">
+                      <ShieldCheck size={20} />
+                    </span>
+                    <div>
+                      <h3 className={`text-lg font-black uppercase tracking-tight ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>
+                        User Access Control & Rights Management
+                      </h3>
+                      <p className={`text-xs font-semibold ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
+                        Manage department moderators, administrators, and faculty booking permissions.
+                      </p>
+                    </div>
                   </div>
+
+                  {isMasterAdmin(userEmail) && (
+                    <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-sm">
+                      👑 Master Admin Superuser Active
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1740,7 +1979,9 @@ Your department moderator will review and approve the request, and you will inst
                       onChange={(e) => setNewUserRoleInput(e.target.value)} 
                       className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
                     >
-                      <option value="admin">Admin (Full Control)</option>
+                      {isMasterAdmin(userEmail) && (
+                        <option value="admin">Admin (Full Control)</option>
+                      )}
                       <option value="moderator">Moderator (Review & Approve)</option>
                       <option value="faculty">Faculty (Standard Booking)</option>
                     </select>
@@ -1749,7 +1990,7 @@ Your department moderator will review and approve the request, and you will inst
 
                 <button 
                   type="submit" 
-                  className="mt-3 w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
+                  className="mt-3 w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus size={16}/> Grant Role Rights to Outlook User
                 </button>
@@ -1766,47 +2007,65 @@ Your department moderator will review and approve the request, and you will inst
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${theme === 'light' ? 'divide-amber-200' : 'divide-stone-800/80'}`}>
-                    {Object.entries(userRolesRegistry).map(([email, user]) => (
-                      <tr key={email} className="hover:bg-amber-500/5 transition-colors">
-                        <td className="py-3">
-                          <span className={`font-bold block ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{user.name || email}</span>
-                          <span className={`text-[10px] ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>{email}</span>
-                        </td>
-                        <td className="py-3">
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                            user.role === 'admin' 
-                              ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/30' 
-                              : user.role === 'moderator'
-                              ? 'bg-blue-500/20 text-blue-600 border-blue-500/30'
-                              : 'bg-orange-500/20 text-orange-600 border-orange-500/30'
-                          }`}>
-                            {user.role}
-                          </span>
-                        </td>
-                        <td className="py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {user.role !== 'admin' && (
-                              <button onClick={() => handleUpdateRole(email, 'admin')} className="text-[10px] font-bold px-2 py-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20">
-                                Make Admin
-                              </button>
+                    {Object.entries(userRolesRegistry).map(([email, user]) => {
+                      const isTargetMaster = isMasterAdmin(email);
+                      const canEditTarget = canModifyRole(userEmail, email);
+
+                      return (
+                        <tr key={email} className="hover:bg-amber-500/5 transition-colors">
+                          <td className="py-3">
+                            <div className="flex items-center gap-2">
+                              <span className={`font-bold block ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{user.name || email}</span>
+                              {isTargetMaster && (
+                                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Master</span>
+                              )}
+                            </div>
+                            <span className={`text-[10px] ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>{email}</span>
+                          </td>
+                          <td className="py-3">
+                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                              isTargetMaster
+                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
+                                : user.role === 'admin' 
+                                ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/30' 
+                                : user.role === 'moderator' 
+                                ? 'bg-blue-500/20 text-blue-600 border border-blue-500/30' 
+                                : 'bg-orange-500/20 text-orange-600 border border-orange-500/30'
+                            }`}>
+                              {isTargetMaster ? '👑 MASTER ADMIN' : user.role.toUpperCase()}
+                            </span>
+                          </td>
+                          <td className="py-3 text-right">
+                            {canEditTarget ? (
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {isMasterAdmin(userEmail) && user.role !== 'admin' && (
+                                  <button onClick={() => handleUpdateRole(email, 'admin')} className="text-[10px] font-bold px-2 py-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20">
+                                    Make Admin
+                                  </button>
+                                )}
+                                {user.role !== 'moderator' && (
+                                  <button onClick={() => handleUpdateRole(email, 'moderator')} className="text-[10px] font-bold px-2 py-1 bg-blue-500/10 text-blue-600 border border-blue-500/30 rounded-lg hover:bg-blue-500/20">
+                                    Make Mod
+                                  </button>
+                                )}
+                                {user.role !== 'faculty' && (
+                                  <button onClick={() => handleUpdateRole(email, 'faculty')} className="text-[10px] font-bold px-2 py-1 bg-amber-500/10 text-amber-600 border border-amber-500/30 rounded-lg hover:bg-amber-500/20">
+                                    Set Faculty
+                                  </button>
+                                )}
+                                {!isTargetMaster && (
+                                  <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg">
+                                    <Trash2 size={13}/>
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-stone-500 italic">Protected (Master Admin Only)</span>
                             )}
-                            {user.role !== 'moderator' && (
-                              <button onClick={() => handleUpdateRole(email, 'moderator')} className="text-[10px] font-bold px-2 py-1 bg-blue-500/10 text-blue-600 border border-blue-500/30 rounded-lg hover:bg-blue-500/20">
-                                Make Mod
-                              </button>
-                            )}
-                            {user.role !== 'faculty' && (
-                              <button onClick={() => handleUpdateRole(email, 'faculty')} className="text-[10px] font-bold px-2 py-1 bg-amber-500/10 text-amber-600 border border-amber-500/30 rounded-lg hover:bg-amber-500/20">
-                                Set Faculty
-                              </button>
-                            )}
-                            <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg">
-                              <Trash2 size={13}/>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1880,10 +2139,10 @@ Your department moderator will review and approve the request, and you will inst
             {/* Section 2: Final Approval Stamping Console */}
             <div className={`border rounded-3xl p-6 shadow-xl ${theme === 'light' ? 'bg-amber-100/90 border-emerald-400 text-amber-950' : 'bg-emerald-950/40 border-emerald-500/30 text-stone-100'}`}>
               <h2 className={`text-xl font-black uppercase tracking-tight flex items-center gap-2 ${theme === 'light' ? 'text-emerald-950' : 'text-emerald-300'}`}>
-                <ShieldCheck size={22} className="text-emerald-500"/> Tier-2 Admin Final Stamping & Seal Console
+                <ShieldCheck size={22} className="text-emerald-500"/> Admin Final Stamping & Seal Console
               </h2>
               <p className={`text-xs mt-1 ${theme === 'light' ? 'text-emerald-900/80' : 'text-emerald-200/80'}`}>
-                Final approval console for Vidyalankar Dnyanpeeth Trust. Review moderator notes, apply Admin Digital Signatures, and affix the Official Date Stamp.
+                Final approval console for Vidyalankar Dnyanpeeth Trust. Review moderator notes, inspect budget documents, apply Admin Digital Signatures, and affix the Official Date Stamp.
               </p>
             </div>
 
@@ -1897,13 +2156,28 @@ Your department moderator will review and approve the request, and you will inst
                         {b.institute} - Pending Final Admin Seal
                       </span>
                       <h3 className={`text-lg font-black ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>{b.event_name}</h3>
-                      <p className={`text-xs mt-0.5 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Faculty: <strong>{b.coordinator}</strong> | Venue: <strong className="text-orange-500">{b.venue}</strong></p>
+                      <p className={`text-xs mt-0.5 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>
+                        Faculty: <strong>{b.coordinator}</strong> | Venue: <strong className="text-orange-500">{b.venue}</strong>
+                        {b.classroom_lab_details && <span className="ml-2">| Class/Lab: <strong className="text-amber-400">{b.classroom_lab_details}</strong></span>}
+                      </p>
                     </div>
 
                     <span className="bg-blue-500/20 text-blue-600 border border-blue-500/30 px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5">
                       <UserCheck size={14}/> Verified by Moderator ({b.moderator_name})
                     </span>
                   </div>
+
+                  {/* Attached Budget Document */}
+                  {b.budget_doc_url && (
+                    <div className="p-3.5 rounded-2xl border flex items-center justify-between gap-2 bg-emerald-950/30 border-emerald-500/30 text-xs">
+                      <span className="text-emerald-300 font-bold flex items-center gap-1.5">
+                        <FileText size={15}/> Attached Event Budget: <strong>{b.budget_doc_name || 'Document'}</strong>
+                      </span>
+                      <a href={b.budget_doc_url} download={b.budget_doc_name || 'Budget_Document'} className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-md">
+                        <Download size={13}/> Download & Review
+                      </a>
+                    </div>
+                  )}
 
                   {b.moderator_notes && (
                     <div className={`p-4 rounded-2xl text-xs border ${theme === 'light' ? 'bg-blue-50 border-blue-200 text-blue-950' : 'bg-blue-950/30 border-blue-500/20 text-blue-200'}`}>
@@ -2128,7 +2402,18 @@ Your department moderator will review and approve the request, and you will inst
                         </span>
                       </div>
                       <h3 className="text-base sm:text-lg font-black text-white">{b.event_name}</h3>
-                      <p className="text-xs text-stone-400 mt-1">Venue: <span className="text-stone-200 font-bold">{b.venue}</span> | Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span></p>
+                      <p className="text-xs text-stone-400 mt-1">
+                        Venue: <span className="text-stone-200 font-bold">{b.venue}</span> 
+                        {b.classroom_lab_details && <span className="ml-2">| Classroom/Lab: <strong className="text-amber-400 font-bold">{b.classroom_lab_details}</strong></span>}
+                        | Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span>
+                      </p>
+                      {b.budget_doc_url && (
+                        <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-300 font-semibold">
+                          <FileText size={13}/>
+                          <span>Budget Attachment: <strong>{b.budget_doc_name || 'Document'}</strong></span>
+                          <a href={b.budget_doc_url} download={b.budget_doc_name || 'Budget_Document'} className="ml-1 text-emerald-400 hover:text-white underline font-bold">Download</a>
+                        </div>
+                      )}
                     </div>
 
                     <div className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2 ${
@@ -2640,12 +2925,12 @@ Your department moderator will review and approve the request, and you will inst
             <span className="font-bold text-stone-400 uppercase tracking-wider">Vidyalankar Dnyanpeeth Trust</span>
           </div>
 
-          <p className="text-[11px]">
-            Venue Booking & Multi-Tier Approval Portal &bull; Designed for Campus Excellence
+          <p className="text-[11px] text-stone-400 font-medium">
+            Made by <strong className="text-amber-400 font-bold">Vidyalankar School of Information Technology</strong> for <strong className="text-white font-bold">Vidyalankar Dnyanpeeth Trust</strong>
           </p>
 
-          <span className="text-[10px] text-stone-600 uppercase tracking-widest font-mono">
-            &copy; {new Date().getFullYear()} VDT Portal
+          <span className="text-[10px] text-stone-500 uppercase tracking-widest font-mono">
+            &copy; {new Date().getFullYear()} VSIT &bull; VDT
           </span>
         </div>
       </footer>

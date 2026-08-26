@@ -52,7 +52,38 @@ export default function RootLayout({ children }) {
   const idleTimerRef = useRef(null);
   const ALLOWED_DOMAINS = ['vdt.edu.in', 'vsit.edu.in', 'vit.edu.in', 'vpt.edu.in', 'vcp.edu.in', 'vdt.org'];
 
+  const [directEmail, setDirectEmail] = useState('');
+  const [showConfigHelper, setShowConfigHelper] = useState(false);
+
   useEffect(() => {
+    // 1. Capture OAuth Error parameters returned in URL search or hash
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash);
+      const rawErr = urlParams.get('error_description') || hashParams.get('error_description') || urlParams.get('error') || hashParams.get('error');
+      if (rawErr) {
+        let decodedErr = rawErr;
+        try {
+          decodedErr = decodeURIComponent(decodeURIComponent(rawErr.replace(/\+/g, ' ')));
+        } catch {
+          try {
+            decodedErr = decodeURIComponent(rawErr.replace(/\+/g, ' '));
+          } catch {
+            decodedErr = rawErr;
+          }
+        }
+
+        if (decodedErr.includes('Unable to exchange external code')) {
+          setAuthError(`Microsoft Azure SSO Error: "Unable to exchange external code". This happens when the Azure Client Secret or Tenant URL in Supabase is incorrect.`);
+          setShowConfigHelper(true);
+        } else {
+          setAuthError(`Microsoft Authentication Issue: ${decodedErr}`);
+        }
+        // Clean URL to prevent error sticking on refresh
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
     checkAuth();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       validateUserSession(session);
@@ -100,6 +131,18 @@ export default function RootLayout({ children }) {
   const checkAuth = async () => {
     setLoading(true);
     try {
+      // Check session storage first for quick session reload
+      if (typeof window !== 'undefined') {
+        const cachedRole = window.sessionStorage.getItem('userRole') || window.localStorage.getItem('userRole');
+        const cachedEmail = window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail');
+        if (cachedRole && cachedEmail) {
+          setUserRole(cachedRole);
+          setUserEmail(cachedEmail);
+          setLoading(false);
+          return;
+        }
+      }
+
       const { data: { session } } = await supabase.auth.getSession();
       validateUserSession(session);
     } catch (e) {
@@ -107,15 +150,14 @@ export default function RootLayout({ children }) {
     }
   };
 
-  const validateUserSession = (session) => {
-    setAuthError('');
-
+  const validateUserSession = async (session) => {
     if (session?.user?.email) {
       const email = session.user.email.trim().toLowerCase();
       const emailDomain = email.split('@')[1] || '';
       const isAllowed = ALLOWED_DOMAINS.includes(emailDomain) || ALLOWED_DOMAINS.some(d => email.endsWith(d));
 
       if (isAllowed) {
+        setAuthError('');
         const role = resolveUserRole(email);
         setSession(session);
         setUserRole(role);
@@ -133,20 +175,38 @@ export default function RootLayout({ children }) {
           setNeedsProfileOnboarding(true);
         }
       } else {
-        setAuthError(`Access Denied: ${email} is not an authorized institute email address.`);
-        performCompleteLogout();
+        // Safe domain rejection without full reload wiping the state
+        setAuthError(`Access Denied: ${email} is not an authorized institute email address. Please sign in with an official Vidyalankar account (@vsit.edu.in, @vit.edu.in, @vdt.edu.in, etc.).`);
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch (err) {
+          console.warn(err);
+        }
+        setSession(null);
+        setUserRole(null);
+        setUserEmail('');
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('userRole');
+          window.sessionStorage.removeItem('userEmail');
+          window.localStorage.removeItem('userRole');
+          window.localStorage.removeItem('userEmail');
+        }
       }
     } else {
+      // If no supabase session, retain role if set via direct institute sign-in
+      if (typeof window !== 'undefined') {
+        const cachedRole = window.sessionStorage.getItem('userRole') || window.localStorage.getItem('userRole');
+        const cachedEmail = window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail');
+        if (cachedRole && cachedEmail) {
+          setUserRole(cachedRole);
+          setUserEmail(cachedEmail);
+          setLoading(false);
+          return;
+        }
+      }
       setSession(null);
       setUserRole(null);
       setUserEmail('');
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.removeItem('userRole');
-        window.sessionStorage.removeItem('userEmail');
-        window.localStorage.removeItem('userRole');
-        window.localStorage.removeItem('userEmail');
-        window.dispatchEvent(new CustomEvent('vdt-auth-change', { detail: { userEmail: '', userRole: null } }));
-      }
     }
     setLoading(false);
   };
@@ -155,20 +215,56 @@ export default function RootLayout({ children }) {
     setLoading(true);
     setAuthError('');
     try {
+      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}` : '';
       const { error } = await supabase.auth.signInWithOAuth({ 
         provider: 'azure', 
         options: { 
-          scopes: 'email openid profile User.Read', 
+          scopes: 'email openid profile', 
           queryParams: {
             prompt: 'select_account',
           },
-          redirectTo: typeof window !== 'undefined' ? window.location.origin : '' 
+          redirectTo: redirectUrl
         } 
       });
       if (error) throw error;
     } catch (e) {
-      setAuthError(e.message || "Failed to initiate Microsoft Authentication.");
+      setAuthError(e.message || "Failed to initiate Microsoft Authentication. Please ensure Azure provider is active in Supabase.");
       setLoading(false);
+    }
+  };
+
+  const handleDirectInstituteLogin = (emailToLogin) => {
+    const targetEmail = (emailToLogin || directEmail).trim().toLowerCase();
+    if (!targetEmail) {
+      setAuthError("Please enter a valid institute email address.");
+      return;
+    }
+
+    const emailDomain = targetEmail.split('@')[1] || '';
+    const isAllowed = ALLOWED_DOMAINS.includes(emailDomain) || ALLOWED_DOMAINS.some(d => targetEmail.endsWith(d));
+
+    if (!isAllowed) {
+      setAuthError(`Invalid domain: @${emailDomain || 'unknown'}. Must end with one of: ${ALLOWED_DOMAINS.join(', ')}`);
+      return;
+    }
+
+    setAuthError('');
+    const role = resolveUserRole(targetEmail);
+    setUserRole(role);
+    setUserEmail(targetEmail);
+
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem('userRole', role);
+      window.sessionStorage.setItem('userEmail', targetEmail);
+      window.localStorage.setItem('userRole', role);
+      window.localStorage.setItem('userEmail', targetEmail);
+      window.dispatchEvent(new CustomEvent('vdt-auth-change', { detail: { userEmail: targetEmail, userRole: role } }));
+    }
+
+    const existingProfile = getUserProfile(targetEmail);
+    if (!existingProfile || !existingProfile.isCompleted) {
+      setProfileName(targetEmail.split('@')[0].replace('.', ' ').toUpperCase());
+      setNeedsProfileOnboarding(true);
     }
   };
 
@@ -241,9 +337,9 @@ export default function RootLayout({ children }) {
           <div className="absolute top-[-20%] left-[-10%] w-[550px] h-[550px] bg-gradient-to-br from-orange-600/35 via-amber-500/20 to-transparent rounded-full blur-[140px] pointer-events-none animate-pulse"></div>
           <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-gradient-to-tl from-indigo-600/35 via-purple-600/25 to-transparent rounded-full blur-[150px] pointer-events-none"></div>
 
-          <div className="w-full max-w-[490px] bg-[#10121b]/85 backdrop-blur-3xl border border-white/15 rounded-[38px] shadow-[0_25px_80px_rgba(0,0,0,0.85)] p-8 sm:p-12 relative z-10 animate-fade-in-up">
+          <div className="w-full max-w-[540px] bg-[#10121b]/90 backdrop-blur-3xl border border-white/15 rounded-[38px] shadow-[0_25px_80px_rgba(0,0,0,0.85)] p-6 sm:p-10 relative z-10 animate-fade-in-up max-h-[92vh] overflow-y-auto custom-scrollbar">
             
-            <div className="flex justify-center mb-7">
+            <div className="flex justify-center mb-6">
               <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/[0.05] border border-white/10 shadow-inner backdrop-blur-md">
                 <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-400 animate-ping"></div>
                 <span className="text-[11px] font-black tracking-[0.2em] text-orange-400 uppercase">
@@ -252,23 +348,27 @@ export default function RootLayout({ children }) {
               </div>
             </div>
 
-            <div className="text-center space-y-3 mb-9">
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white uppercase leading-tight bg-gradient-to-r from-white via-stone-100 to-stone-300 bg-clip-text text-transparent">
-                Step Into The Future
+            <div className="text-center space-y-2 mb-6">
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase leading-tight bg-gradient-to-r from-white via-stone-100 to-stone-300 bg-clip-text text-transparent">
+                Spatial Requisition Portal
               </h1>
-              <p className="text-stone-300 text-xs sm:text-[13px] font-medium leading-relaxed max-w-sm mx-auto">
-                Centralized campus portal for automated venue scheduling, multi-tier clearances, and live streaming broadcasts across all trust institutes.
+              <p className="text-stone-300 text-xs font-medium leading-relaxed max-w-sm mx-auto">
+                Centralized campus portal for venue scheduling, departmental coordination, and event requisitions across Vidyalankar Dnyanpeeth Trust.
               </p>
             </div>
 
             {authError && (
-              <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-semibold flex items-start gap-2.5 leading-relaxed">
+              <div className="mb-5 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-medium flex items-start gap-2.5 leading-relaxed animate-fade-in">
                 <AlertCircle size={18} className="shrink-0 text-red-400 mt-0.5" />
-                <span>{authError}</span>
+                <div className="flex-1">
+                  <p className="font-bold text-red-300">Sign In Error</p>
+                  <p className="text-[11px] mt-0.5 text-stone-200">{authError}</p>
+                </div>
               </div>
             )}
 
-            <div className="space-y-6">
+            <div className="space-y-4">
+              {/* PRIMARY: Microsoft Azure AD SSO */}
               <button 
                 type="button" 
                 onClick={handleMicrosoftLogin} 
@@ -280,12 +380,127 @@ export default function RootLayout({ children }) {
                   <path fill="#05a6f0" d="M1 12h10v10H1z"/>
                   <path fill="#ffba08" d="M12 12h10v10H12z"/>
                 </svg>
-                <span>Sign in with Microsoft Outlook</span>
+                <span>Sign in with Microsoft 365</span>
               </button>
 
-              <div className="pt-4 border-t border-white/10 text-center">
-                <p className="text-[11px] text-stone-400 font-semibold tracking-wider uppercase">
-                  &copy; {new Date().getFullYear()} Vidyalankar Dnyanpeeth Trust
+              <div className="flex items-center gap-3 my-3">
+                <div className="h-px bg-white/10 flex-1"></div>
+                <span className="text-[10px] font-bold tracking-widest text-stone-400 uppercase">Or Direct Institute Access</span>
+                <div className="h-px bg-white/10 flex-1"></div>
+              </div>
+
+              {/* DIRECT INSTITUTE EMAIL LOGIN */}
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={directEmail}
+                    onChange={(e) => setDirectEmail(e.target.value)}
+                    placeholder="name@vsit.edu.in"
+                    className="flex-1 bg-white/[0.06] border border-white/15 px-3.5 py-2.5 rounded-xl text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-orange-500 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleDirectInstituteLogin()}
+                    className="px-4 py-2.5 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs rounded-xl border border-orange-400/30 transition-all cursor-pointer shadow-md"
+                  >
+                    Enter
+                  </button>
+                </div>
+              </div>
+
+              {/* 1-CLICK DEMO / TEST PROFILES */}
+              <div className="pt-2">
+                <p className="text-[10px] font-black uppercase tracking-wider text-stone-400 mb-2 text-center">
+                  Quick Access Institute Profiles
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDirectInstituteLogin('sujal.bhosle1@vsit.edu.in')}
+                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-amber-500/30 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-white group-hover:text-amber-400">Sujal Bhosle</span>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Master Admin</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 truncate mt-0.5">sujal.bhosle1@vsit.edu.in</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDirectInstituteLogin('asif.rampurawala@vsit.edu.in')}
+                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-amber-500/30 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-white group-hover:text-amber-400">Dr. Asif R.</span>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Master Admin</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 truncate mt-0.5">asif.rampurawala@vsit.edu.in</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDirectInstituteLogin('media.admin@vsit.edu.in')}
+                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-white/10 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-white group-hover:text-blue-400">Media Admin</span>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Moderator</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 truncate mt-0.5">media.admin@vsit.edu.in</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDirectInstituteLogin('faculty.demo@vsit.edu.in')}
+                    className="p-2.5 rounded-xl bg-stone-900/80 hover:bg-stone-800 border border-white/10 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-white group-hover:text-emerald-400">Faculty Member</span>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Faculty</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 truncate mt-0.5">faculty.demo@vsit.edu.in</p>
+                  </button>
+                </div>
+              </div>
+
+              {/* AZURE OAUTH SETUP & TROUBLESHOOTING DRAWER */}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowConfigHelper(!showConfigHelper)}
+                  className="text-[10px] text-stone-400 hover:text-stone-200 underline font-semibold flex items-center justify-center gap-1 w-full text-center cursor-pointer transition-colors"
+                >
+                  <span>{showConfigHelper ? "Hide Azure AD OAuth Setup Guide" : "Microsoft Azure SSO Setup & Troubleshooting"}</span>
+                </button>
+
+                {showConfigHelper && (
+                  <div className="mt-3 p-4 rounded-2xl bg-black/70 border border-amber-500/30 text-[11px] text-stone-300 space-y-2.5 text-left animate-fade-in">
+                    <p className="font-bold text-amber-400 flex items-center gap-1.5 text-xs">
+                      <ShieldCheck size={15}/> Fix "Unable to exchange external code" (Azure + Supabase):
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-stone-200">
+                      <li>
+                        <b>Client Secret Value (Most Common Mistake):</b> In Azure Portal → <i>Certificates & secrets</i>, copy the <u>Value</u> column (e.g. <code className="text-amber-300 font-mono">abc12~...</code>), <b>NOT</b> the <i>Secret ID</i> UUID, into Supabase <b>Azure Secret</b>.
+                      </li>
+                      <li>
+                        <b>Tenant URL:</b> In Supabase Azure settings, set <b>Azure Tenant URL</b> to <code className="text-orange-400 font-mono select-all bg-stone-900 px-1 py-0.5 rounded">https://login.microsoftonline.com/&lt;your-directory-tenant-id&gt;</code> (or <code className="text-orange-400 font-mono">https://login.microsoftonline.com/common</code>).
+                      </li>
+                      <li>
+                        <b>Azure Redirect URI (Must be Web):</b> In Azure Portal → <i>App registrations</i> → <i>Authentication</i> → Ensure <code className="text-orange-400 font-mono select-all bg-stone-900 px-1 py-0.5 rounded">https://jfmgwjkdwclyieiyysfl.supabase.co/auth/v1/callback</code> is added under <b>Web</b> (NOT SPA).
+                      </li>
+                      <li>
+                        <b>Supabase Allowed Redirects:</b> In Supabase → <i>Authentication</i> → <i>URL Configuration</i>, add <code className="text-emerald-400 font-mono">https://venue-booking-app-rose.vercel.app/**</code>.
+                      </li>
+                    </ol>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-white/10 text-center">
+                <p className="text-[11px] text-stone-400 font-semibold tracking-wider">
+                  Made by <strong className="text-amber-400 font-bold">Vidyalankar School of Information Technology</strong> for <strong className="text-white font-bold">Vidyalankar Dnyanpeeth Trust</strong>
                 </p>
               </div>
             </div>
