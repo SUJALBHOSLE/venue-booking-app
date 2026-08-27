@@ -322,11 +322,45 @@ export default function RequisitionPortal() {
       }
     }
 
+    // Cross-tab and local storage real-time synchronization
+    const handleStorageChange = (e) => {
+      if (e.key === 'vdt_bookings_db' && e.newValue) {
+        try {
+          const updated = JSON.parse(e.newValue);
+          if (Array.isArray(updated)) setBookings(updated);
+        } catch(err) {}
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+
+    const handleLocalSync = () => {
+      try {
+        const stored = localStorage.getItem('vdt_bookings_db');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) setBookings(parsed);
+        }
+      } catch(err) {}
+    };
+    window.addEventListener('vdt-booking-sync', handleLocalSync);
+
     return () => {
       subscription.unsubscribe();
       window.removeEventListener('vdt-auth-change', handleCustomAuth);
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('vdt-booking-sync', handleLocalSync);
     };
   }, []);
+
+  const saveBookingsList = (updated) => {
+    setBookings(updated);
+    try {
+      localStorage.setItem('vdt_bookings_db', JSON.stringify(updated));
+      window.dispatchEvent(new Event('vdt-booking-sync'));
+    } catch (e) {
+      console.error("Error saving bookings to localStorage:", e);
+    }
+  };
 
   const saveVenues = (newVenuesList) => {
     setVenues(newVenuesList);
@@ -409,16 +443,34 @@ export default function RequisitionPortal() {
 
   const fetchBookingsFromDatabase = async () => {
     setLoading(true);
+    let localSaved = [];
+    try {
+      const stored = localStorage.getItem('vdt_bookings_db');
+      if (stored) localSaved = JSON.parse(stored);
+    } catch(e) {}
+
     try {
       const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
-        setBookings(data);
+        // Merge Supabase bookings with any local pending bookings
+        const combinedMap = new Map();
+        localSaved.forEach(b => combinedMap.set(b.id, b));
+        data.forEach(b => {
+          const localMatch = combinedMap.get(b.id);
+          combinedMap.set(b.id, { ...b, ...(localMatch || {}) });
+        });
+        const merged = Array.from(combinedMap.values()).sort((a, b) => new Date(b.created_at || b.start_time) - new Date(a.created_at || a.start_time));
+        setBookings(merged);
+        localStorage.setItem('vdt_bookings_db', JSON.stringify(merged));
+      } else if (localSaved.length > 0) {
+        setBookings(localSaved);
       } else {
         setBookings(INITIAL_MOCK_BOOKINGS);
       }
     } catch (err) {
-      console.warn("Using local mock bookings storage fallback:", err);
-      setBookings(INITIAL_MOCK_BOOKINGS);
+      console.warn("Using local bookings storage fallback:", err);
+      if (localSaved.length > 0) setBookings(localSaved);
+      else setBookings(INITIAL_MOCK_BOOKINGS);
     }
     setLoading(false);
   };
@@ -875,6 +927,23 @@ Your department moderator reviews the requisition first, then forwards it to the
       }
     });
 
+    const itemsPayload = {
+      requirements: requirementsDetails,
+      stage_design_doc_name: stageDesignDocName || null,
+      stage_design_doc_url: stageDesignDocBase64 || null,
+      event_flow_doc_name: eventFlowDocName || null,
+      event_flow_doc_url: eventFlowDocBase64 || null,
+      is_own_media_team: isOwnMediaTeam || false,
+      own_media_team_details: ownMediaTeamDetails.trim() || null,
+      media_lab_gate_pass_name: mediaLabGatePassName || null,
+      media_lab_gate_pass_url: mediaLabGatePassBase64 || null,
+      department_readiness: {
+        it: { ready: false, tasks: { projector: false, pc: false, wifi: false, audio: false }, technician: 'IT Department Technician', notes: '' },
+        fm: { ready: false, tasks: { stage: false, chairs: false, power: false, ac: false }, technician: 'FM Department Technician', notes: '' },
+        media: { ready: false, tasks: { camera: false, photo: false, stream: false, pass: false }, technician: isOwnMediaTeam ? `Own Team: ${ownMediaTeamDetails.trim()}` : 'Media Department Technician', notes: '' }
+      }
+    };
+
     const newBooking = {
       id: `vdt-req-${Date.now().toString().slice(-6)}`,
       user_id: userSessionId,
@@ -901,20 +970,41 @@ Your department moderator reviews the requisition first, then forwards it to the
       attendees: `${data.attendeesStudent || 0} Students / ${data.attendeesOther || 0} Others`,
       external_participants: data.isExternal ? (data.externalDetails || "Yes") : "No",
       youtube_live_url: data.youtube_live_url || null,
-      items: { requirements: requirementsDetails },
+      items: itemsPayload,
       signature_url: facultySignature,
       status: 'pending',
       created_at: new Date().toISOString()
     };
 
+    // Immediately update in-memory state & localStorage
+    const updatedBookings = [newBooking, ...bookings];
+    saveBookingsList(updatedBookings);
+
     try {
-      await supabase.from('bookings').insert(newBooking);
+      await supabase.from('bookings').insert({
+        id: newBooking.id,
+        user_id: newBooking.user_id,
+        user_email: newBooking.user_email,
+        event_name: newBooking.event_name,
+        institute: newBooking.institute,
+        coordinator: newBooking.coordinator,
+        venue: newBooking.venue,
+        classroom_lab_details: newBooking.classroom_lab_details,
+        budget_doc_name: newBooking.budget_doc_name,
+        start_time: newBooking.start_time,
+        end_time: newBooking.end_time,
+        attendees: newBooking.attendees,
+        youtube_live_url: newBooking.youtube_live_url,
+        items: itemsPayload,
+        signature_url: facultySignature,
+        status: 'pending',
+        created_at: newBooking.created_at
+      });
     } catch (e) {
-      console.log("Saved requisition to active state:", e);
+      console.log("Local state synchronized for new requisition:", e);
     }
 
-    setBookings(prev => [newBooking, ...prev]);
-    alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator for review.");
+    alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator and Admin for review.");
     reset();
     setSelectedVenues([]);
     setClassroomLabDetails('');
@@ -968,7 +1058,8 @@ Your department moderator reviews the requisition first, then forwards it to the
       console.log("Local state updated:", e);
     }
 
-    setBookings(prev => prev.map(b => b.id === targetBookingForReqEdit.id ? updatedBooking : b));
+    const updated = bookings.map(b => b.id === targetBookingForReqEdit.id ? updatedBooking : b);
+    saveBookingsList(updated);
     alert("✅ Logistics & Technical Requirements updated with recorded reason!");
     setModRequirementModalOpen(false);
     setTargetBookingForReqEdit(null);
@@ -1004,7 +1095,8 @@ Your department moderator reviews the requisition first, then forwards it to the
       console.log("Local state updated:", e);
     }
 
-    setBookings(prev => prev.map(b => b.id === booking.id ? updatedBooking : b));
+    const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
+    saveBookingsList(updated);
     alert("🎉 Requisition Successfully Approved by Moderator! Official Gate Pass is now issued.");
     generateGatePass(updatedBooking);
   };
@@ -1036,7 +1128,8 @@ Your department moderator reviews the requisition first, then forwards it to the
       console.log("Local state updated:", e);
     }
 
-    setBookings(prev => prev.map(b => b.id === booking.id ? updatedBooking : b));
+    const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
+    saveBookingsList(updated);
     alert("🛡️ Moderator Tier-1 Approval Completed! Requisition forwarded to Admin for final stamping.");
   };
 
@@ -1065,7 +1158,8 @@ Your department moderator reviews the requisition first, then forwards it to the
       console.log("Local state updated:", e);
     }
 
-    setBookings(prev => prev.map(b => b.id === booking.id ? finalApprovedBooking : b));
+    const updated = bookings.map(b => b.id === booking.id ? finalApprovedBooking : b);
+    saveBookingsList(updated);
     alert("👑 Final Admin Approval & Official Date Stamp Applied! Status is now APPROVED.");
     generateGatePass(finalApprovedBooking);
   };
@@ -1099,10 +1193,76 @@ Your department moderator reviews the requisition first, then forwards it to the
       console.log("Local state updated:", e);
     }
 
-    setBookings(prev => prev.map(b => b.id === targetBookingToReject.id ? updatedBooking : b));
+    const updated = bookings.map(b => b.id === targetBookingToReject.id ? updatedBooking : b);
+    saveBookingsList(updated);
+    alert(`❌ Requisition #${targetBookingToReject.id} has been Rejected. Reason recorded.`);
     setRejectModalOpen(false);
     setTargetBookingToReject(null);
-    alert(`❌ Request #${targetBookingToReject.id} has been Rejected.\nReason: ${finalReason}`);
+  };
+
+  // --- DEPARTMENT READINESS CHECKLIST TOGGLE ---
+  const handleToggleDepartmentTask = async (booking, deptKey, taskKey) => {
+    const currentDept = booking.items?.department_readiness?.[deptKey] || { ready: false, tasks: {} };
+    const currentTasks = currentDept.tasks || {};
+    const updatedTasks = {
+      ...currentTasks,
+      [taskKey]: !currentTasks[taskKey]
+    };
+    const allChecked = Object.values(updatedTasks).length > 0 && Object.values(updatedTasks).every(Boolean);
+
+    const updatedItems = {
+      ...(booking.items || {}),
+      department_readiness: {
+        ...(booking.items?.department_readiness || {}),
+        [deptKey]: {
+          ...currentDept,
+          tasks: updatedTasks,
+          ready: allChecked,
+          updated_at: new Date().toISOString()
+        }
+      }
+    };
+
+    const updatedBooking = {
+      ...booking,
+      items: updatedItems
+    };
+
+    try {
+      await supabase.from('bookings').update({ items: updatedItems }).eq('id', booking.id);
+    } catch (e) {}
+
+    const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
+    saveBookingsList(updated);
+  };
+
+  const handleSetDepartmentCleared = async (booking, deptKey, isCleared) => {
+    const currentDept = booking.items?.department_readiness?.[deptKey] || {};
+    const updatedItems = {
+      ...(booking.items || {}),
+      department_readiness: {
+        ...(booking.items?.department_readiness || {}),
+        [deptKey]: {
+          ...currentDept,
+          ready: isCleared,
+          cleared_by: userEmail,
+          updated_at: new Date().toISOString()
+        }
+      }
+    };
+
+    const updatedBooking = {
+      ...booking,
+      items: updatedItems
+    };
+
+    try {
+      await supabase.from('bookings').update({ items: updatedItems }).eq('id', booking.id);
+    } catch (e) {}
+
+    const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
+    saveBookingsList(updated);
+    alert(`✅ ${deptKey.toUpperCase()} Department Readiness status updated for "${booking.event_name}"!`);
   };
 
   const handleRejectBooking = async (bookingId) => {
@@ -1238,14 +1398,47 @@ Your department moderator reviews the requisition first, then forwards it to the
               </button>
             )}
 
-            {/* 7. ADMIN CONSOLE & VENUE SPEC MANAGER */}
+            {/* 7. IT DEPARTMENT TASKS */}
+            {(userRole === 'it_technician' || userRole === 'admin') && (
+              <button 
+                onClick={() => setActiveTab('it-tasks')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'it-tasks' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <Cpu size={15}/> 
+                <span>IT Readiness Tasks</span>
+              </button>
+            )}
+
+            {/* 8. FM FACILITIES & STAGE TASKS */}
+            {(userRole === 'fm_technician' || userRole === 'admin') && (
+              <button 
+                onClick={() => setActiveTab('fm-tasks')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'fm-tasks' ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <Wrench size={15}/> 
+                <span>FM Facilities & Stage</span>
+              </button>
+            )}
+
+            {/* 9. MEDIA & STREAMING TASKS */}
+            {(userRole === 'media_technician' || userRole === 'admin') && (
+              <button 
+                onClick={() => setActiveTab('media-tasks')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'media-tasks' ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <Video size={15}/> 
+                <span>Media & Stream Tasks</span>
+              </button>
+            )}
+
+            {/* 10. ADMIN CONSOLE & VENUE SPEC MANAGER */}
             {userRole === 'admin' && (
               <button 
                 onClick={() => setActiveTab('admin')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'admin' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
               >
                 <ShieldCheck size={15}/> 
-                <span>Admin & Venue Manager</span>
+                <span>Admin Console</span>
                 {pendingAdminBookings.length > 0 && (
                   <span className="bg-amber-500 text-stone-950 text-[10px] px-1.5 py-0.5 rounded-full font-black animate-bounce">
                     {pendingAdminBookings.length}
@@ -1254,7 +1447,7 @@ Your department moderator reviews the requisition first, then forwards it to the
               </button>
             )}
 
-            {/* 8. MY REQUISITIONS */}
+            {/* 11. MY REQUISITIONS */}
             <button 
               onClick={() => setActiveTab('my-bookings')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'my-bookings' ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
@@ -3396,8 +3589,362 @@ Your department moderator reviews the requisition first, then forwards it to the
         )}
 
         {/* ====================================================================== */}
-        {/* REJECTION REASON MODAL */}
+        {/* TAB 9: IT DEPARTMENT READINESS & AV TASKS */}
         {/* ====================================================================== */}
+        {activeTab === 'it-tasks' && (userRole === 'it_technician' || userRole === 'admin') && (
+          <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
+            <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-3xl p-6 text-stone-100 shadow-xl">
+              <h2 className="text-xl font-black uppercase tracking-tight text-indigo-300 flex items-center gap-2">
+                <Cpu size={22} className="text-indigo-400"/> IT Department Readiness & AV Operations Portal
+              </h2>
+              <p className="text-xs text-indigo-200/80 mt-1">
+                Technicians review approved venue requisitions requiring presentation PCs, laser projectors, Wi-Fi connectivity, clickers, and AV mixer connections.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              {bookings.filter(b => b.status === 'approved' || b.status === 'pending_admin' || b.status === 'pending').map(b => {
+                const itDept = b.items?.department_readiness?.it || { ready: false, tasks: {} };
+                const itTasks = itDept.tasks || {};
+
+                return (
+                  <div key={b.id} className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-800 pb-3">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="bg-indigo-500/20 text-indigo-400 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                            {b.institute} &bull; Form #{b.id}
+                          </span>
+                          <span className="text-[10px] text-stone-400 font-bold bg-stone-900 border border-stone-800 px-3 py-1 rounded-xl">
+                            {moment(b.start_time).format('D MMM YYYY, h:mm A')} - {moment(b.end_time).format('h:mm A')}
+                          </span>
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black text-white">{b.event_name}</h3>
+                        <p className="text-xs text-stone-400 mt-0.5">
+                          Venue: <strong className="text-white">{b.venue}</strong>
+                          {b.classroom_lab_details && <span className="ml-2 text-amber-400 font-bold">({b.classroom_lab_details})</span>}
+                          &bull; Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                          itDept.ready ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30 animate-pulse'
+                        }`}>
+                          {itDept.ready ? <CheckCircle2 size={14}/> : <Clock size={14}/>}
+                          <span>{itDept.ready ? 'IT READINESS CLEARED' : 'PENDING IT SETUP'}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Interactive Task Checklist */}
+                    <div className="bg-stone-900/60 p-4 rounded-2xl border border-stone-800 space-y-3">
+                      <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider block">IT Equipment Checklist</span>
+                      
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {[
+                          { key: 'projector', label: 'HD Laser Projector & Video Wall Calibrated' },
+                          { key: 'pc', label: 'Presentation PC & Wireless Clicker Stationed' },
+                          { key: 'wifi', label: 'High-Speed Campus Wi-Fi / LAN Network Active' },
+                          { key: 'audio', label: 'Podium Microphone & Audio Mixer Connected' }
+                        ].map(task => (
+                          <label key={task.key} className="flex items-center gap-2.5 p-3 rounded-xl bg-stone-950 border border-stone-800 hover:border-indigo-500/50 cursor-pointer transition-colors">
+                            <input 
+                              type="checkbox" 
+                              checked={!!itTasks[task.key]} 
+                              onChange={() => handleToggleDepartmentTask(b, 'it', task.key)}
+                              className="w-4 h-4 accent-indigo-500 rounded cursor-pointer"
+                            />
+                            <span className={`font-semibold ${itTasks[task.key] ? 'text-white line-through opacity-80' : 'text-stone-300'}`}>
+                              {task.label}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      <span className="text-[10px] text-stone-500 italic">
+                        Assigned: {itDept.technician || 'IT Department Technician'}
+                      </span>
+                      <button
+                        onClick={() => handleSetDepartmentCleared(b, 'it', !itDept.ready)}
+                        className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-md ${
+                          itDept.ready 
+                            ? 'bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700' 
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/30'
+                        }`}
+                      >
+                        <Check size={14}/>
+                        <span>{itDept.ready ? 'Revoke IT Clearance' : 'Mark IT Readiness Cleared'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {bookings.length === 0 && (
+                <div className="text-center py-16 bg-stone-950/60 rounded-3xl border border-dashed border-stone-800">
+                  <Cpu size={36} className="mx-auto text-stone-600 mb-3" />
+                  <p className="text-stone-300 font-bold text-sm">No bookings requiring IT readiness at this time.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* TAB 10: FM FACILITIES, STAGE & SEATING TASKS */}
+        {/* ====================================================================== */}
+        {activeTab === 'fm-tasks' && (userRole === 'fm_technician' || userRole === 'admin') && (
+          <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
+            <div className="bg-amber-950/40 border border-amber-500/30 rounded-3xl p-6 text-stone-100 shadow-xl">
+              <h2 className="text-xl font-black uppercase tracking-tight text-amber-300 flex items-center gap-2">
+                <Wrench size={22} className="text-amber-400"/> Facilities Management (FM) & Stage Operations Portal
+              </h2>
+              <p className="text-xs text-amber-200/80 mt-1">
+                FM technicians inspect stage setup, seating layouts, podiums, VIP chairs, 3-phase heavy power, air conditioning, and venue cleanliness.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              {bookings.filter(b => b.status === 'approved' || b.status === 'pending_admin' || b.status === 'pending').map(b => {
+                const fmDept = b.items?.department_readiness?.fm || { ready: false, tasks: {} };
+                const fmTasks = fmDept.tasks || {};
+
+                return (
+                  <div key={b.id} className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-800 pb-3">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="bg-amber-500/20 text-amber-400 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                            {b.institute} &bull; Form #{b.id}
+                          </span>
+                          <span className="text-[10px] text-stone-400 font-bold bg-stone-900 border border-stone-800 px-3 py-1 rounded-xl">
+                            {moment(b.start_time).format('D MMM YYYY, h:mm A')} - {moment(b.end_time).format('h:mm A')}
+                          </span>
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black text-white">{b.event_name}</h3>
+                        <p className="text-xs text-stone-400 mt-0.5">
+                          Venue: <strong className="text-white">{b.venue}</strong>
+                          {b.classroom_lab_details && <span className="ml-2 text-amber-400 font-bold">({b.classroom_lab_details})</span>}
+                          &bull; Attendees: <span className="text-stone-300 font-bold">{b.attendees}</span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                          fmDept.ready ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30 animate-pulse'
+                        }`}>
+                          {fmDept.ready ? <CheckCircle2 size={14}/> : <Clock size={14}/>}
+                          <span>{fmDept.ready ? 'FM READINESS CLEARED' : 'PENDING FM SETUP'}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Attached Stage Layout Plan if available */}
+                    {b.stage_design_doc_url && (
+                      <div className="p-3 rounded-2xl bg-amber-950/40 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                        <span className="text-amber-300 font-bold flex items-center gap-1.5 truncate">
+                          <Layers size={14}/> Faculty Stage Layout Plan: <strong>{b.stage_design_doc_name || 'Diagram'}</strong>
+                        </span>
+                        <a href={b.stage_design_doc_url} download={b.stage_design_doc_name || 'Stage_Design'} className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shrink-0">
+                          Download Plan
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Interactive Task Checklist */}
+                    <div className="bg-stone-900/60 p-4 rounded-2xl border border-stone-800 space-y-3">
+                      <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider block">FM Logistics Checklist</span>
+                      
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {[
+                          { key: 'stage', label: 'Stage, Backdrop & Standees Erected' },
+                          { key: 'chairs', label: 'VIP Chairs & Banquet Tables Arranged' },
+                          { key: 'power', label: '3-Phase Heavy Power Connection Live' },
+                          { key: 'ac', label: 'Air Conditioning & Hall Cleanliness Verified' }
+                        ].map(task => (
+                          <label key={task.key} className="flex items-center gap-2.5 p-3 rounded-xl bg-stone-950 border border-stone-800 hover:border-amber-500/50 cursor-pointer transition-colors">
+                            <input 
+                              type="checkbox" 
+                              checked={!!fmTasks[task.key]} 
+                              onChange={() => handleToggleDepartmentTask(b, 'fm', task.key)}
+                              className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                            />
+                            <span className={`font-semibold ${fmTasks[task.key] ? 'text-white line-through opacity-80' : 'text-stone-300'}`}>
+                              {task.label}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      <span className="text-[10px] text-stone-500 italic">
+                        Assigned: {fmDept.technician || 'FM Department Technician'}
+                      </span>
+                      <button
+                        onClick={() => handleSetDepartmentCleared(b, 'fm', !fmDept.ready)}
+                        className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-md ${
+                          fmDept.ready 
+                            ? 'bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700' 
+                            : 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/30'
+                        }`}
+                      >
+                        <Check size={14}/>
+                        <span>{fmDept.ready ? 'Revoke FM Clearance' : 'Mark FM Readiness Cleared'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {bookings.length === 0 && (
+                <div className="text-center py-16 bg-stone-950/60 rounded-3xl border border-dashed border-stone-800">
+                  <Wrench size={36} className="mx-auto text-stone-600 mb-3" />
+                  <p className="text-stone-300 font-bold text-sm">No bookings requiring FM readiness at this time.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* TAB 11: MEDIA, BROADCAST & LAB PASS TASKS */}
+        {/* ====================================================================== */}
+        {activeTab === 'media-tasks' && (userRole === 'media_technician' || userRole === 'admin') && (
+          <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
+            <div className="bg-purple-950/40 border border-purple-500/30 rounded-3xl p-6 text-stone-100 shadow-xl">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                  <h2 className="text-xl font-black uppercase tracking-tight text-purple-300 flex items-center gap-2">
+                    <Video size={22} className="text-purple-400"/> Media Department & Live Broadcast Portal
+                  </h2>
+                  <p className="text-xs text-purple-200/80 mt-1">
+                    Media technicians manage 4K camera gear, assign photographers, verify stream keys, and validate Media Lab Gate Passes.
+                  </p>
+                </div>
+
+                <a 
+                  href="https://mediahub-murex.vercel.app/" 
+                  target="_blank" 
+                  rel="noreferrer" 
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md shrink-0"
+                >
+                  <span>Open Media Hub</span> <ExternalLink size={12}/>
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {bookings.filter(b => b.status === 'approved' || b.status === 'pending_admin' || b.status === 'pending').map(b => {
+                const mediaDept = b.items?.department_readiness?.media || { ready: false, tasks: {} };
+                const mediaTasks = mediaDept.tasks || {};
+
+                return (
+                  <div key={b.id} className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-800 pb-3">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="bg-purple-500/20 text-purple-400 px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider">
+                            {b.institute} &bull; Form #{b.id}
+                          </span>
+                          <span className="text-[10px] text-stone-400 font-bold bg-stone-900 border border-stone-800 px-3 py-1 rounded-xl">
+                            {moment(b.start_time).format('D MMM YYYY, h:mm A')} - {moment(b.end_time).format('h:mm A')}
+                          </span>
+                        </div>
+                        <h3 className="text-base sm:text-lg font-black text-white">{b.event_name}</h3>
+                        <p className="text-xs text-stone-400 mt-0.5">
+                          Venue: <strong className="text-white">{b.venue}</strong> &bull; Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span>
+                        </p>
+                        {b.is_own_media_team && (
+                          <span className="mt-1.5 inline-block text-[11px] font-bold text-amber-400 bg-amber-950/40 px-2.5 py-0.5 rounded-lg border border-amber-500/30">
+                            External Media Team: {b.own_media_team_details || 'Brought by Faculty'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                          mediaDept.ready ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30 animate-pulse'
+                        }`}>
+                          {mediaDept.ready ? <CheckCircle2 size={14}/> : <Clock size={14}/>}
+                          <span>{mediaDept.ready ? 'MEDIA READINESS CLEARED' : 'PENDING MEDIA SETUP'}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Attached Media Lab Gate Pass if available */}
+                    {b.media_lab_gate_pass_url && (
+                      <div className="p-3 rounded-2xl bg-purple-950/40 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
+                        <span className="text-purple-300 font-bold flex items-center gap-1.5 truncate">
+                          <FileCheck size={14}/> Media Lab Gate Pass PDF: <strong>{b.media_lab_gate_pass_name || 'GatePass.pdf'}</strong>
+                        </span>
+                        <a href={b.media_lab_gate_pass_url} download={b.media_lab_gate_pass_name || 'Media_GatePass'} className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold shrink-0">
+                          Download Gate Pass
+                        </a>
+                      </div>
+                    )}
+
+                    {/* Interactive Task Checklist */}
+                    <div className="bg-stone-900/60 p-4 rounded-2xl border border-stone-800 space-y-3">
+                      <span className="text-[11px] font-bold text-purple-300 uppercase tracking-wider block">Media & Broadcast Checklist</span>
+                      
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {[
+                          { key: 'camera', label: '4K Video Cameras & Tripods Positioned' },
+                          { key: 'photo', label: 'Official Department Photographer Assigned' },
+                          { key: 'stream', label: 'YouTube / Teams Stream Key & Broadcast Verified' },
+                          { key: 'pass', label: 'Media Lab Gate Pass Validated' }
+                        ].map(task => (
+                          <label key={task.key} className="flex items-center gap-2.5 p-3 rounded-xl bg-stone-950 border border-stone-800 hover:border-purple-500/50 cursor-pointer transition-colors">
+                            <input 
+                              type="checkbox" 
+                              checked={!!mediaTasks[task.key]} 
+                              onChange={() => handleToggleDepartmentTask(b, 'media', task.key)}
+                              className="w-4 h-4 accent-purple-500 rounded cursor-pointer"
+                            />
+                            <span className={`font-semibold ${mediaTasks[task.key] ? 'text-white line-through opacity-80' : 'text-stone-300'}`}>
+                              {task.label}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      <span className="text-[10px] text-stone-500 italic">
+                        Assigned: {mediaDept.technician || 'Media Department Technician'}
+                      </span>
+                      <button
+                        onClick={() => handleSetDepartmentCleared(b, 'media', !mediaDept.ready)}
+                        className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-md ${
+                          mediaDept.ready 
+                            ? 'bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700' 
+                            : 'bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/30'
+                        }`}
+                      >
+                        <Check size={14}/>
+                        <span>{mediaDept.ready ? 'Revoke Media Clearance' : 'Mark Media Readiness Cleared'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {bookings.length === 0 && (
+                <div className="text-center py-16 bg-stone-950/60 rounded-3xl border border-dashed border-stone-800">
+                  <Video size={36} className="mx-auto text-stone-600 mb-3" />
+                  <p className="text-stone-300 font-bold text-sm">No bookings requiring media readiness at this time.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         {rejectModalOpen && targetBookingToReject && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in-up">
             <div className="bg-stone-950 border border-red-500/40 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-5">
