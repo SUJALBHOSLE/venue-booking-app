@@ -385,38 +385,6 @@ export default function RootLayout({ children }) {
                 <span>Sign in with Microsoft 365</span>
               </button>
 
-              {/* Offline / Emergency Direct Login (Subtle Accordion) */}
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowConfigHelper(!showConfigHelper)}
-                  className="text-[10px] text-stone-500 hover:text-stone-400 underline font-medium flex items-center justify-center gap-1 w-full text-center cursor-pointer transition-colors"
-                >
-                  <span>{showConfigHelper ? "Hide direct email login" : "Alternative institute email access"}</span>
-                </button>
-
-                {showConfigHelper && (
-                  <div className="mt-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2 animate-fade-in">
-                    <div className="flex gap-2">
-                      <input
-                        type="email"
-                        value={directEmail}
-                        onChange={(e) => setDirectEmail(e.target.value)}
-                        placeholder="name@vsit.edu.in"
-                        className="flex-1 bg-stone-950 border border-white/15 px-3 py-2 rounded-xl text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-orange-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleDirectInstituteLogin()}
-                        className="px-3.5 py-2 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs rounded-xl cursor-pointer"
-                      >
-                        Enter
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
               {/* Branding Footer */}
               <div className="pt-4 border-t border-white/10 text-center">
                 <p className="text-[11px] text-stone-400 font-semibold">

@@ -10,7 +10,8 @@ import {
   Utensils, Music, Monitor, Camera, Lightbulb, MapPin, CalendarClock, PenTool, 
   Calendar, Clock, ShieldCheck, CheckCircle2, XCircle, Download, Search, 
   Edit3, FileText, ChevronRight, Sparkles, Filter, Info, UserCheck, Award, ArrowRight, Building2,
-  BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check, Upload
+  BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check, Upload,
+  HelpCircle, ExternalLink, FileCheck, ClipboardList, Layers, Cpu, Wrench
 } from 'lucide-react';
 import moment from 'moment';
 import { generateGatePass } from '@/utils/generatePDF';
@@ -122,98 +123,7 @@ const INITIAL_REQUIREMENTS_CATALOG = [
   }
 ];
 
-const INITIAL_MOCK_BOOKINGS = [
-  {
-    id: "vdt-req-001",
-    institute: "VSIT",
-    event_name: "Annual Technical Symposium & TechFest",
-    coordinator: "Dr. Rohini K.",
-    user_email: "rohini.k@vsit.edu.in",
-    venue: "Auditorium, 6th Floor Activity Area",
-    start_time: moment().add(1, 'days').hours(10).minutes(0).toISOString(),
-    end_time: moment().add(1, 'days').hours(17).minutes(0).toISOString(),
-    attendees: "250 Students / 20 Others",
-    external_participants: "Tech Mahindra External Judges",
-    status: "approved",
-    youtube_live_url: "https://www.youtube.com/watch?v=5qap5aO4i9A",
-    moderator_name: "Prof. S. Sharma",
-    moderator_notes: "Reviewed and verified venue availability.",
-    approved_at: moment().subtract(2, 'hours').toISOString(),
-    items: {
-      requirements: {
-        "Sound System & Microphones": "2 Wireless Mics + Collar Mic",
-        "HD Projector & Screen": "Yes",
-        "Stage Design & VIP Chairs": "6 VIP Chairs on stage",
-        "Catering & High Tea Arrangement": "Tea & Snacks for 30 VIP guests",
-        "Live Streaming Setup": "Pre-scheduled YouTube Broadcast"
-      }
-    }
-  },
-  {
-    id: "vdt-req-002",
-    institute: "VIT",
-    event_name: "National Level Robotics Workshop",
-    coordinator: "Prof. Amit V.",
-    user_email: "amit.v@vit.edu.in",
-    venue: "VIT Amphitheatre, Y Block Seminar Hall",
-    start_time: moment().add(3, 'days').hours(9).minutes(30).toISOString(),
-    end_time: moment().add(3, 'days').hours(16).minutes(30).toISOString(),
-    attendees: "180 Students / 10 Faculty",
-    external_participants: "IIT Bombay Alumni Instructors",
-    status: "approved",
-    youtube_live_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-    moderator_name: "Prof. S. Sharma",
-    moderator_notes: "Approved by Moderator. Checked electrical load requirements.",
-    items: {
-      requirements: {
-        "Sound System & Microphones": "4 Mics required",
-        "Additional Electrical 3-Phase Power": "3 Phase 32A Connection",
-        "4K Video Recording": "Entire workshop duration"
-      }
-    }
-  },
-  {
-    id: "vdt-req-003",
-    institute: "VDT",
-    event_name: "Trustees & Faculty Advisory Summit",
-    coordinator: "Dr. V. Patil",
-    user_email: "v.patil@vdt.org",
-    venue: "Board Room (7th Floor)",
-    start_time: moment().add(5, 'days').hours(11).minutes(0).toISOString(),
-    end_time: moment().add(5, 'days').hours(14).minutes(0).toISOString(),
-    attendees: "15 Dignitaries",
-    external_participants: "No",
-    status: "pending",
-    items: {
-      requirements: {
-        "Podium Setup & Branding": "VDT Crest Logo",
-        "Catering & High Tea Arrangement": "Executive Lunch"
-      }
-    }
-  },
-  {
-    id: "vdt-req-004",
-    institute: "VPT",
-    event_name: "Annual Inter-College Cultural Fest & Musical Night",
-    coordinator: "Prof. N. Kadam",
-    user_email: "n.kadam@vpt.edu.in",
-    venue: "VIT Amphitheatre",
-    start_time: moment().add(7, 'days').hours(10).minutes(0).toISOString(),
-    end_time: moment().add(7, 'days').hours(18).minutes(0).toISOString(),
-    attendees: "600 Students",
-    external_participants: "External Judges & Performers",
-    status: "rejected",
-    rejection_reason: "Schedule Conflict: VIT Amphitheatre is pre-booked for Semester Examination Logistics setup.",
-    rejected_by: "Department Moderator",
-    rejected_at: moment().subtract(1, 'days').toISOString(),
-    items: {
-      requirements: {
-        "Sound System & Microphones": "High Power PA System",
-        "Stage Design & VIP Chairs": "Stage Setup + 10 Chairs"
-      }
-    }
-  }
-];
+const INITIAL_MOCK_BOOKINGS = [];
 
 export default function RequisitionPortal() {
   const [activeTab, setActiveTab] = useState('landing-calendar'); // 'landing-calendar', 'book', 'requirements', 'analytics', 'chatbot', 'moderator', 'admin', 'my-bookings'
@@ -277,6 +187,21 @@ export default function RequisitionPortal() {
 
   // Theme State
   const [theme, setTheme] = useState('dark');
+
+  // Help Guide Modal State
+  const [showGuideModal, setShowGuideModal] = useState(false);
+
+  // Stage Layout Design & Event Flow Document States
+  const [stageDesignDocBase64, setStageDesignDocBase64] = useState('');
+  const [stageDesignDocName, setStageDesignDocName] = useState('');
+  const [eventFlowDocBase64, setEventFlowDocBase64] = useState('');
+  const [eventFlowDocName, setEventFlowDocName] = useState('');
+
+  // Media Department vs Own Media Team & Media Lab Gate Pass States
+  const [isOwnMediaTeam, setIsOwnMediaTeam] = useState(false);
+  const [ownMediaTeamDetails, setOwnMediaTeamDetails] = useState('');
+  const [mediaLabGatePassBase64, setMediaLabGatePassBase64] = useState('');
+  const [mediaLabGatePassName, setMediaLabGatePassName] = useState('');
 
   // Classroom / Lab Details, Budget Doc, and Event Flex Banner States
   const [classroomLabDetails, setClassroomLabDetails] = useState('');
@@ -446,6 +371,39 @@ export default function RequisitionPortal() {
     reader.onload = (event) => {
       setAdminNewVenueImageUrl(event.target.result);
     };
+    reader.readAsDataURL(file);
+  };
+
+  // Stage Layout & Seating Design File Upload Handler
+  const handleStageDesignUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) return alert("Stage Design file exceeds 20MB limit.");
+    setStageDesignDocName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => setStageDesignDocBase64(event.target.result);
+    reader.readAsDataURL(file);
+  };
+
+  // Event Flow & Agenda Schedule File Upload Handler
+  const handleEventFlowUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) return alert("Event Flow file exceeds 20MB limit.");
+    setEventFlowDocName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => setEventFlowDocBase64(event.target.result);
+    reader.readAsDataURL(file);
+  };
+
+  // Media Lab Gate Pass PDF File Upload Handler
+  const handleMediaLabGatePassUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) return alert("Media Lab Gate Pass file exceeds 20MB limit.");
+    setMediaLabGatePassName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => setMediaLabGatePassBase64(event.target.result);
     reader.readAsDataURL(file);
   };
 
@@ -930,6 +888,14 @@ Your department moderator reviews the requisition first, then forwards it to the
       budget_doc_url: budgetDocBase64 || null,
       event_flex_name: eventFlexName || null,
       event_flex_url: eventFlexBase64 || null,
+      stage_design_doc_name: stageDesignDocName || null,
+      stage_design_doc_url: stageDesignDocBase64 || null,
+      event_flow_doc_name: eventFlowDocName || null,
+      event_flow_doc_url: eventFlowDocBase64 || null,
+      is_own_media_team: isOwnMediaTeam || false,
+      own_media_team_details: ownMediaTeamDetails.trim() || null,
+      media_lab_gate_pass_name: mediaLabGatePassName || null,
+      media_lab_gate_pass_url: mediaLabGatePassBase64 || null,
       start_time: startTimeISO,
       end_time: endTimeISO,
       attendees: `${data.attendeesStudent || 0} Students / ${data.attendeesOther || 0} Others`,
@@ -956,6 +922,14 @@ Your department moderator reviews the requisition first, then forwards it to the
     setBudgetDocBase64('');
     setEventFlexName('');
     setEventFlexBase64('');
+    setStageDesignDocName('');
+    setStageDesignDocBase64('');
+    setEventFlowDocName('');
+    setEventFlowDocBase64('');
+    setIsOwnMediaTeam(false);
+    setOwnMediaTeamDetails('');
+    setMediaLabGatePassName('');
+    setMediaLabGatePassBase64('');
     if (facultySigCanvas.current) facultySigCanvas.current.clear();
     setActiveTab('my-bookings');
   };
@@ -1184,6 +1158,20 @@ Your department moderator reviews the requisition first, then forwards it to the
                 {isMasterAdmin(userEmail) ? '👑 MASTER ADMIN' : userRole.toUpperCase()}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGuideModal(true)}
+              title="Portal Guidelines, Process Flow & FAQ Guide"
+              className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                theme === 'light' 
+                  ? 'bg-amber-100/90 border-amber-300 text-amber-950 hover:bg-amber-200' 
+                  : 'bg-stone-900 border-stone-700 text-amber-400 hover:bg-stone-800'
+              }`}
+            >
+              <HelpCircle size={16} className="text-orange-500 animate-pulse"/>
+              <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">Guide (?)</span>
+            </button>
 
             <ThemeToggle theme={theme} setTheme={setTheme} />
             <LoginButton />
@@ -1760,20 +1748,53 @@ Your department moderator reviews the requisition first, then forwards it to the
                         </label>
 
                         {req.hasDetails && isChecked && (
-                          <input {...register(`details_${req.id}`)} placeholder="Specify details..." className="w-full mt-3 bg-stone-950 border border-orange-500/40 p-2.5 rounded-xl text-xs outline-none text-white placeholder-stone-500 focus:border-orange-400 transition-colors" />
+                          <input {...register(`details_${req.id}`)} placeholder="Specify details (e.g., number of VIP chairs, table arrangement)..." className="w-full mt-3 bg-stone-950 border border-orange-500/40 p-2.5 rounded-xl text-xs outline-none text-white placeholder-stone-500 focus:border-orange-400 transition-colors" />
                         )}
 
-                        {(req.id === 'liveStream' || req.id === 'videoRec') && isChecked && (
-                          <div className="mt-3 pt-2.5 border-t border-orange-500/30">
-                            <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest block mb-1 flex items-center gap-1">
-                              <Video size={12}/> Pre-Scheduled YouTube Broadcast Link
+                        {(req.id === 'liveStream' || req.id === 'videoRec' || req.id === 'photography') && isChecked && (
+                          <div className="mt-3 pt-2.5 border-t border-orange-500/30 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest flex items-center gap-1">
+                                <Video size={12}/> Media Department Routing
+                              </label>
+                              <a 
+                                href="https://mediahub-murex.vercel.app/" 
+                                target="_blank" 
+                                rel="noreferrer" 
+                                className="text-[10px] text-amber-400 hover:text-white underline font-bold flex items-center gap-1"
+                              >
+                                <span>Media Hub Portal</span> <ExternalLink size={10}/>
+                              </a>
+                            </div>
+
+                            {req.id === 'liveStream' && (
+                              <input 
+                                type="url" 
+                                {...register("youtube_live_url")} 
+                                placeholder="Pre-scheduled YouTube Link: https://youtube.com/..." 
+                                className="w-full bg-stone-950 border border-orange-500/50 p-2 rounded-xl text-xs outline-none text-white placeholder-stone-500 focus:border-orange-400 transition-colors" 
+                              />
+                            )}
+
+                            <label className="flex items-center gap-2 text-[11px] text-stone-300 font-semibold cursor-pointer pt-1">
+                              <input 
+                                type="checkbox" 
+                                checked={isOwnMediaTeam} 
+                                onChange={(e) => setIsOwnMediaTeam(e.target.checked)} 
+                                className="w-3.5 h-3.5 accent-amber-500 rounded" 
+                              />
+                              <span>Bring Own / External Media Team</span>
                             </label>
-                            <input 
-                              type="url" 
-                              {...register("youtube_live_url")} 
-                              placeholder="https://youtube.com/watch?v=... or https://youtu.be/..." 
-                              className="w-full bg-stone-950 border border-orange-500/50 p-2 rounded-xl text-xs outline-none text-white placeholder-stone-500 focus:border-orange-400 transition-colors" 
-                            />
+
+                            {isOwnMediaTeam && (
+                              <input 
+                                type="text" 
+                                value={ownMediaTeamDetails} 
+                                onChange={(e) => setOwnMediaTeamDetails(e.target.value)} 
+                                placeholder="Specify external team name, lead photographer & contact..." 
+                                className="w-full bg-stone-950 border border-amber-500/50 p-2 rounded-xl text-xs outline-none text-white placeholder-stone-500" 
+                              />
+                            )}
                           </div>
                         )}
                       </div>
@@ -1785,35 +1806,80 @@ Your department moderator reviews the requisition first, then forwards it to the
                     </div>
                   )}
                 </div>
+
+                {/* Conditional Stage Layout & Event Flow Uploaders */}
+                {(watch("req_stage") || watch("req_standee") || watch("req_food") || isOwnMediaTeam) && (
+                  <div className="mt-6 pt-5 border-t border-stone-800 grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in">
+                    <div className="p-4 rounded-2xl bg-stone-900/90 border border-amber-500/30 space-y-2">
+                      <label className="text-xs font-bold text-amber-300 block uppercase tracking-wider flex items-center gap-1.5">
+                        <Layers size={14} className="text-amber-400"/> Stage Design / Seating Layout Plan
+                      </label>
+                      <p className="text-[10px] text-stone-400">Upload stage diagram or chair/table placement layout (PDF / Image).</p>
+                      <input 
+                        type="file" 
+                        accept=".pdf,.png,.jpg,.jpeg" 
+                        onChange={handleStageDesignUpload} 
+                        className="text-xs text-stone-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                      />
+                      {stageDesignDocName && (
+                        <div className="flex items-center gap-2 text-xs text-amber-300 font-bold bg-amber-950/60 px-3 py-1.5 rounded-xl border border-amber-500/30">
+                          <CheckCircle2 size={13}/>
+                          <span className="truncate max-w-[200px]">{stageDesignDocName}</span>
+                          <button type="button" onClick={() => { setStageDesignDocName(''); setStageDesignDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-auto text-xs">✕</button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-stone-900/90 border border-amber-500/30 space-y-2">
+                      <label className="text-xs font-bold text-amber-300 block uppercase tracking-wider flex items-center gap-1.5">
+                        <ClipboardList size={14} className="text-amber-400"/> Event Flow / Program Schedule
+                      </label>
+                      <p className="text-[10px] text-stone-400">Upload schedule itinerary for technician cueing (PDF / Doc).</p>
+                      <input 
+                        type="file" 
+                        accept=".pdf,.doc,.docx" 
+                        onChange={handleEventFlowUpload} 
+                        className="text-xs text-stone-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                      />
+                      {eventFlowDocName && (
+                        <div className="flex items-center gap-2 text-xs text-amber-300 font-bold bg-amber-950/60 px-3 py-1.5 rounded-xl border border-amber-500/30">
+                          <CheckCircle2 size={13}/>
+                          <span className="truncate max-w-[200px]">{eventFlowDocName}</span>
+                          <button type="button" onClick={() => { setEventFlowDocName(''); setEventFlowDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-auto text-xs">✕</button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Module 5: Budget Document & Event Flex / Banner Poster Upload */}
+              {/* Module 5: Budget Document, Event Flex & Media Lab Gate Pass */}
               <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
                 <div>
                   <h3 className="text-xs font-black uppercase tracking-widest text-orange-400 mb-2 flex items-center gap-2 border-b border-stone-800 pb-3">
                     <FileText size={16}/> 5. Attached Documents & Event Flex Banner
                   </h3>
                   <p className="text-[11px] text-stone-400 mb-4">
-                    Upload official financial budget documents and your promotional Event Flex Poster to showcase across the campus portal.
+                    Upload official financial budget documents, promotional Event Flex Poster, and Media Lab Gate Pass PDF.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Budget Document Upload */}
                   <div className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800 space-y-2.5">
                     <label className="text-xs font-bold text-stone-200 block uppercase tracking-wider flex items-center gap-1.5">
-                      <FileText size={14} className="text-emerald-400"/> Financial Budget Document
+                      <FileText size={14} className="text-emerald-400"/> Budget Document
                     </label>
                     <input 
                       type="file" 
                       accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" 
                       onChange={handleBudgetFileUpload} 
-                      className="text-xs text-stone-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                      className="text-xs text-stone-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
                     />
                     {budgetDocName && (
                       <div className="flex items-center gap-2 text-xs text-emerald-400 font-bold bg-emerald-950/60 px-3 py-1.5 rounded-xl border border-emerald-500/30">
                         <CheckCircle2 size={13}/>
-                        <span className="truncate max-w-[200px]">{budgetDocName}</span>
+                        <span className="truncate max-w-[150px]">{budgetDocName}</span>
                         <button type="button" onClick={() => { setBudgetDocName(''); setBudgetDocBase64(''); }} className="text-stone-400 hover:text-red-400 ml-auto text-xs">✕</button>
                       </div>
                     )}
@@ -1822,19 +1888,39 @@ Your department moderator reviews the requisition first, then forwards it to the
                   {/* Event Flex Poster Upload */}
                   <div className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800 space-y-2.5">
                     <label className="text-xs font-bold text-stone-200 block uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-orange-400"/> Event Flex / Poster Banner
+                      <Sparkles size={14} className="text-orange-400"/> Event Flex Banner
                     </label>
                     <input 
                       type="file" 
                       accept=".png,.jpg,.jpeg,.webp" 
                       onChange={handleEventFlexUpload} 
-                      className="text-xs text-stone-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                      className="text-xs text-stone-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-500 file:text-white hover:file:bg-orange-600 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
                     />
                     {eventFlexBase64 && (
                       <div className="flex items-center gap-3 bg-stone-950 p-2 rounded-xl border border-orange-500/40">
-                        <img src={eventFlexBase64} alt="Flex Preview" className="h-10 w-16 object-cover rounded-lg"/>
-                        <span className="text-[11px] text-stone-200 truncate flex-1 font-bold">{eventFlexName || 'Event Flex Poster'}</span>
+                        <img src={eventFlexBase64} alt="Flex Preview" className="h-8 w-12 object-cover rounded-lg"/>
+                        <span className="text-[11px] text-stone-200 truncate flex-1 font-bold">{eventFlexName || 'Flex Poster'}</span>
                         <button type="button" onClick={() => { setEventFlexName(''); setEventFlexBase64(''); }} className="text-stone-400 hover:text-red-400 text-xs">✕</button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Media Lab Gate Pass PDF Upload */}
+                  <div className="p-4 rounded-2xl bg-stone-900/70 border border-stone-800 space-y-2.5">
+                    <label className="text-xs font-bold text-stone-200 block uppercase tracking-wider flex items-center gap-1.5">
+                      <FileCheck size={14} className="text-blue-400"/> Media Lab Gate Pass PDF
+                    </label>
+                    <input 
+                      type="file" 
+                      accept=".pdf" 
+                      onChange={handleMediaLabGatePassUpload} 
+                      className="text-xs text-stone-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-stone-950 border border-stone-700 p-2 rounded-xl w-full"
+                    />
+                    {mediaLabGatePassName && (
+                      <div className="flex items-center gap-2 text-xs text-blue-400 font-bold bg-blue-950/60 px-3 py-1.5 rounded-xl border border-blue-500/30">
+                        <CheckCircle2 size={13}/>
+                        <span className="truncate max-w-[150px]">{mediaLabGatePassName}</span>
+                        <button type="button" onClick={() => { setMediaLabGatePassName(''); setMediaLabGatePassBase64(''); }} className="text-stone-400 hover:text-red-400 ml-auto text-xs">✕</button>
                       </div>
                     )}
                   </div>
@@ -2374,16 +2460,19 @@ Your department moderator reviews the requisition first, then forwards it to the
                   </div>
 
                   <div>
-                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Assigned Role</label>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Assigned Role / Department</label>
                     <select 
                       value={newUserRoleInput} 
                       onChange={(e) => setNewUserRoleInput(e.target.value)} 
                       className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
                     >
                       {isMasterAdmin(userEmail) && (
-                        <option value="admin">Admin (Full Control)</option>
+                        <option value="admin">Admin (Full System Control)</option>
                       )}
                       <option value="moderator">Moderator (Review & Approve)</option>
+                      <option value="it_technician">IT Department Technician</option>
+                      <option value="fm_technician">FM Department Technician</option>
+                      <option value="media_technician">Media Department Technician</option>
                       <option value="faculty">Faculty (Standard Booking)</option>
                     </select>
                   </div>
@@ -2393,7 +2482,7 @@ Your department moderator reviews the requisition first, then forwards it to the
                   type="submit" 
                   className="mt-3 w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Plus size={16}/> Grant Role Rights to Outlook User
+                  <Plus size={16}/> Grant Role / Department Rights to User
                 </button>
               </form>
 
@@ -2404,7 +2493,7 @@ Your department moderator reviews the requisition first, then forwards it to the
                     <tr className={`border-b ${theme === 'light' ? 'border-amber-300/80 text-amber-950' : 'border-stone-800 text-stone-400'}`}>
                       <th className="pb-3 font-black uppercase tracking-wider">User / Outlook ID</th>
                       <th className="pb-3 font-black uppercase tracking-wider">Role Status</th>
-                      <th className="pb-3 font-black uppercase tracking-wider text-right">Change Rights</th>
+                      <th className="pb-3 font-black uppercase tracking-wider text-right">Assign Department / Role</th>
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${theme === 'light' ? 'divide-amber-200' : 'divide-stone-800/80'}`}>
@@ -2428,34 +2517,43 @@ Your department moderator reviews the requisition first, then forwards it to the
                               isTargetMaster
                                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
                                 : user.role === 'admin' 
-                                ? 'bg-emerald-500/20 text-emerald-600 border-emerald-500/30' 
+                                ? 'bg-emerald-500/20 text-emerald-600 border border-emerald-500/30' 
                                 : user.role === 'moderator' 
                                 ? 'bg-blue-500/20 text-blue-600 border border-blue-500/30' 
+                                : user.role === 'it_technician'
+                                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
+                                : user.role === 'fm_technician'
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                : user.role === 'media_technician'
+                                ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
                                 : 'bg-orange-500/20 text-orange-600 border border-orange-500/30'
                             }`}>
-                              {isTargetMaster ? '👑 MASTER ADMIN' : user.role.toUpperCase()}
+                              {isTargetMaster ? '👑 MASTER ADMIN' :
+                               user.role === 'it_technician' ? '💻 IT TECHNICIAN' :
+                               user.role === 'fm_technician' ? '⚡ FM TECHNICIAN' :
+                               user.role === 'media_technician' ? '🎥 MEDIA TECHNICIAN' :
+                               user.role.toUpperCase()}
                             </span>
                           </td>
                           <td className="py-3 text-right">
                             {canEditTarget ? (
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                {isMasterAdmin(userEmail) && user.role !== 'admin' && (
-                                  <button onClick={() => handleUpdateRole(email, 'admin')} className="text-[10px] font-bold px-2 py-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20">
-                                    Make Admin
-                                  </button>
-                                )}
-                                {user.role !== 'moderator' && (
-                                  <button onClick={() => handleUpdateRole(email, 'moderator')} className="text-[10px] font-bold px-2 py-1 bg-blue-500/10 text-blue-600 border border-blue-500/30 rounded-lg hover:bg-blue-500/20">
-                                    Make Mod
-                                  </button>
-                                )}
-                                {user.role !== 'faculty' && (
-                                  <button onClick={() => handleUpdateRole(email, 'faculty')} className="text-[10px] font-bold px-2 py-1 bg-amber-500/10 text-amber-600 border border-amber-500/30 rounded-lg hover:bg-amber-500/20">
-                                    Set Faculty
-                                  </button>
+                                {isMasterAdmin(userEmail) && (
+                                  <select 
+                                    value={user.role || 'faculty'} 
+                                    onChange={(e) => handleUpdateRole(email, e.target.value)}
+                                    className={`text-[10px] font-bold p-1 rounded-lg border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
+                                  >
+                                    <option value="admin">Admin</option>
+                                    <option value="moderator">Moderator</option>
+                                    <option value="it_technician">IT Tech</option>
+                                    <option value="fm_technician">FM Tech</option>
+                                    <option value="media_technician">Media Tech</option>
+                                    <option value="faculty">Faculty</option>
+                                  </select>
                                 )}
                                 {!isTargetMaster && (
-                                  <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg">
+                                  <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer">
                                     <Trash2 size={13}/>
                                   </button>
                                 )}
@@ -3092,13 +3190,37 @@ Your department moderator reviews the requisition first, then forwards it to the
                         {b.classroom_lab_details && <span className="ml-2">| Classroom/Lab: <strong className="text-amber-400 font-bold">{b.classroom_lab_details}</strong></span>}
                         | Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span>
                       </p>
-                      {b.budget_doc_url && (
-                        <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-300 font-semibold">
-                          <FileText size={13}/>
-                          <span>Budget Attachment: <strong>{b.budget_doc_name || 'Document'}</strong></span>
-                          <a href={b.budget_doc_url} download={b.budget_doc_name || 'Budget_Document'} className="ml-1 text-emerald-400 hover:text-white underline font-bold">Download</a>
-                        </div>
-                      )}
+                      {/* Attached Documents Badges */}
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {b.budget_doc_url && (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-[11px] text-emerald-300 font-semibold">
+                            <FileText size={12}/>
+                            <span>Budget: <strong>{b.budget_doc_name || 'Document'}</strong></span>
+                            <a href={b.budget_doc_url} download={b.budget_doc_name || 'Budget_Doc'} className="ml-1 text-emerald-400 hover:text-white underline font-bold">Download</a>
+                          </div>
+                        )}
+                        {b.stage_design_doc_url && (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">
+                            <Layers size={12}/>
+                            <span>Stage Layout: <strong>{b.stage_design_doc_name || 'Diagram'}</strong></span>
+                            <a href={b.stage_design_doc_url} download={b.stage_design_doc_name || 'Stage_Design'} className="ml-1 text-amber-400 hover:text-white underline font-bold">Download</a>
+                          </div>
+                        )}
+                        {b.event_flow_doc_url && (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-950/40 border border-blue-500/30 text-[11px] text-blue-300 font-semibold">
+                            <ClipboardList size={12}/>
+                            <span>Event Flow: <strong>{b.event_flow_doc_name || 'Schedule'}</strong></span>
+                            <a href={b.event_flow_doc_url} download={b.event_flow_doc_name || 'Event_Flow'} className="ml-1 text-blue-400 hover:text-white underline font-bold">Download</a>
+                          </div>
+                        )}
+                        {b.media_lab_gate_pass_url && (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-purple-950/40 border border-purple-500/30 text-[11px] text-purple-300 font-semibold">
+                            <FileCheck size={12}/>
+                            <span>Media Lab Pass: <strong>{b.media_lab_gate_pass_name || 'Pass.pdf'}</strong></span>
+                            <a href={b.media_lab_gate_pass_url} download={b.media_lab_gate_pass_name || 'Media_GatePass'} className="ml-1 text-purple-400 hover:text-white underline font-bold">Download</a>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2 ${
@@ -3123,6 +3245,43 @@ Your department moderator reviews the requisition first, then forwards it to the
                               ? 'REJECTED' 
                               : 'SUBMITTED (PENDING MODERATOR)'}
                       </span>
+                    </div>
+                  </div>
+
+                  {/* Modern Animated Event Progression Bar */}
+                  <div className="bg-stone-900/90 p-4 rounded-2xl border border-stone-800 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-stone-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Sparkles size={13} className="text-orange-400"/> Event Approval & Readiness Progression
+                      </span>
+                      <span className={`font-black text-xs ${
+                        b.status === 'approved' ? 'text-emerald-400' :
+                        b.status === 'pending_admin' ? 'text-amber-400' :
+                        b.status === 'rejected' ? 'text-red-400' :
+                        'text-orange-400'
+                      }`}>
+                        {b.status === 'approved' ? '100% (Fully Approved & Stamped)' :
+                         b.status === 'pending_admin' ? '60% (Moderator Verified & Awaiting Admin)' :
+                         b.status === 'rejected' ? '0% (Requisition Rejected)' :
+                         '25% (Requisition Submitted)'}
+                      </span>
+                    </div>
+
+                    {/* Progress Track */}
+                    <div className="w-full h-3 bg-stone-950 rounded-full overflow-hidden border border-stone-800 p-0.5 relative">
+                      <div 
+                        className={`h-full rounded-full transition-all duration-1000 ${
+                          b.status === 'approved' ? 'bg-gradient-to-r from-emerald-500 to-green-400 shadow-lg shadow-emerald-500/50' :
+                          b.status === 'pending_admin' ? 'bg-gradient-to-r from-amber-500 to-orange-400 shadow-lg shadow-amber-500/50' :
+                          b.status === 'rejected' ? 'bg-gradient-to-r from-red-600 to-rose-500' :
+                          'bg-gradient-to-r from-orange-500 to-amber-500 shadow-lg shadow-orange-500/50 animate-pulse'
+                        }`}
+                        style={{
+                          width: b.status === 'approved' ? '100%' :
+                                 b.status === 'pending_admin' ? '60%' :
+                                 b.status === 'rejected' ? '100%' : '25%'
+                        }}
+                      />
                     </div>
                   </div>
 
@@ -3734,17 +3893,52 @@ Your department moderator reviews the requisition first, then forwards it to the
                 </div>
               </div>
 
-              {/* Attached Budget Doc Link */}
-              {selectedEventModal.budget_doc_url && (
-                <div className="p-3 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-emerald-400 font-bold flex items-center gap-1.5 truncate">
-                    <FileText size={14}/> Budget Sheet: {selectedEventModal.budget_doc_name || 'Document'}
-                  </span>
-                  <a href={selectedEventModal.budget_doc_url} download={selectedEventModal.budget_doc_name || 'Budget_Document'} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shrink-0">
-                    Download
-                  </a>
-                </div>
-              )}
+              {/* Attached Documents in Event Details */}
+              <div className="space-y-2">
+                {selectedEventModal.budget_doc_url && (
+                  <div className="p-3 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-emerald-400 font-bold flex items-center gap-1.5 truncate">
+                      <FileText size={14}/> Budget Sheet: {selectedEventModal.budget_doc_name || 'Document'}
+                    </span>
+                    <a href={selectedEventModal.budget_doc_url} download={selectedEventModal.budget_doc_name || 'Budget_Document'} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shrink-0">
+                      Download
+                    </a>
+                  </div>
+                )}
+
+                {selectedEventModal.stage_design_doc_url && (
+                  <div className="p-3 rounded-2xl bg-amber-950/20 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-amber-400 font-bold flex items-center gap-1.5 truncate">
+                      <Layers size={14}/> Stage Design: {selectedEventModal.stage_design_doc_name || 'Layout Diagram'}
+                    </span>
+                    <a href={selectedEventModal.stage_design_doc_url} download={selectedEventModal.stage_design_doc_name || 'Stage_Design'} className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold shrink-0">
+                      Download
+                    </a>
+                  </div>
+                )}
+
+                {selectedEventModal.event_flow_doc_url && (
+                  <div className="p-3 rounded-2xl bg-blue-950/20 border border-blue-500/30 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-blue-400 font-bold flex items-center gap-1.5 truncate">
+                      <ClipboardList size={14}/> Event Flow Itinerary: {selectedEventModal.event_flow_doc_name || 'Schedule'}
+                    </span>
+                    <a href={selectedEventModal.event_flow_doc_url} download={selectedEventModal.event_flow_doc_name || 'Event_Flow'} className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold shrink-0">
+                      Download
+                    </a>
+                  </div>
+                )}
+
+                {selectedEventModal.media_lab_gate_pass_url && (
+                  <div className="p-3 rounded-2xl bg-purple-950/20 border border-purple-500/30 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-purple-400 font-bold flex items-center gap-1.5 truncate">
+                      <FileCheck size={14}/> Media Lab Pass: {selectedEventModal.media_lab_gate_pass_name || 'Pass.pdf'}
+                    </span>
+                    <a href={selectedEventModal.media_lab_gate_pass_url} download={selectedEventModal.media_lab_gate_pass_name || 'Media_GatePass'} className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold shrink-0">
+                      Download
+                    </a>
+                  </div>
+                )}
+              </div>
 
               {selectedEventModal.items?.requirements && (
                 <div className={`p-4 rounded-2xl border ${theme === 'light' ? 'bg-white border-amber-200' : 'bg-stone-950 border-stone-800'}`}>
@@ -3762,6 +3956,92 @@ Your department moderator reviews the requisition first, then forwards it to the
                   <Download size={16}/> Download PDF Gate Pass
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* COMPREHENSIVE PORTAL USER GUIDE & FAQ MODAL */}
+        {/* ====================================================================== */}
+        {showGuideModal && (
+          <div className="fixed inset-0 z-100 bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div className={`border rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl space-y-6 animate-fade-in-up max-h-[90vh] overflow-y-auto custom-scrollbar ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-800 text-white'}`}>
+              
+              <div className="flex items-start justify-between gap-4 border-b border-amber-500/20 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-2xl bg-orange-500/20 text-orange-500 border border-orange-500/30">
+                    <HelpCircle size={24}/>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-black uppercase tracking-tight text-amber-950 dark:text-white">Portal Requisition & Operations Guide</h3>
+                    <p className="text-xs text-amber-900/70 dark:text-stone-400">Vidyalankar Dnyanpeeth Trust &bull; Official Booking Manual</p>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={() => setShowGuideModal(false)} 
+                  className={`p-2 rounded-xl border cursor-pointer ${theme === 'light' ? 'bg-amber-200/80 border-amber-300 text-amber-950' : 'bg-stone-800 border-stone-700 text-stone-300'}`}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Step by Step Booking Process */}
+              <div className="space-y-4 text-xs">
+                <div className="p-4 rounded-2xl bg-orange-500/10 border border-orange-500/20 space-y-2">
+                  <h4 className="font-black text-orange-600 dark:text-orange-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Sparkles size={14}/> 1. Requisition & Approval Lifecycle
+                  </h4>
+                  <ul className="space-y-1.5 text-stone-700 dark:text-stone-300">
+                    <li>• <strong>Step 1 (Submission):</strong> Faculty selects institute, date, start/end time (including preparation), venue, and requirements.</li>
+                    <li>• <strong>Step 2 (Moderator Verification):</strong> Department Moderator reviews booking logistics, checks conflicts, and authorizes.</li>
+                    <li>• <strong>Step 3 (Admin Stamping & Department Clearance):</strong> Central Admin applies digital date stamp. IT, Facilities Management (FM), and Media departments coordinate backend readiness.</li>
+                    <li>• <strong>Step 4 (Stamped Gate Pass):</strong> Automatically generated and formatted as <code className="bg-black/20 px-1 py-0.5 rounded font-mono">V-BOOKING-[event]-[date]-[index].pdf</code>.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-2">
+                  <h4 className="font-black text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Wrench size={14}/> 2. Department Allocation & Logistics
+                  </h4>
+                  <ul className="space-y-1.5 text-stone-700 dark:text-stone-300">
+                    <li>• <strong>IT Department:</strong> Laser projectors, presentation computers, Wi-Fi LAN access, podium clickers, and AV mixer connections.</li>
+                    <li>• <strong>Facilities Management (FM):</strong> Sound systems, wireless mics, stage design, VIP chairs, electrical 3-phase power, and cleanliness.</li>
+                    <li>• <strong>Media Department:</strong> 4K video recording, official photography, and live streaming. Or choose <em>"Bring Own Media Team"</em> for external vendors.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 space-y-2">
+                  <h4 className="font-black text-purple-600 dark:text-purple-400 uppercase tracking-wider flex items-center justify-between">
+                    <span className="flex items-center gap-1.5"><Video size={14}/> 3. Media Hub & Lab Passes</span>
+                    <a href="https://mediahub-murex.vercel.app/" target="_blank" rel="noreferrer" className="text-purple-400 underline flex items-center gap-1 font-bold">
+                      Open Media Hub <ExternalLink size={11}/>
+                    </a>
+                  </h4>
+                  <p className="text-stone-700 dark:text-stone-300 leading-relaxed">
+                    Media lab equipment bookings and photography authorizations can be scheduled directly at <a href="https://mediahub-murex.vercel.app/" target="_blank" rel="noreferrer" className="text-amber-500 font-bold underline">mediahub-murex.vercel.app</a>. Once issued, upload your Media Lab Gate Pass PDF into your requisition for instant administrative clearance.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-2">
+                  <h4 className="font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck size={14}/> 4. Seating Capacities & Anti-Conflict Logic
+                  </h4>
+                  <p className="text-stone-700 dark:text-stone-300 leading-relaxed">
+                    Venues with seating capacity lower than your requested attendees are automatically disabled to prevent overcrowding. Double bookings for the same time and venue are strictly blocked.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-amber-500/20">
+                <button 
+                  onClick={() => setShowGuideModal(false)}
+                  className="px-6 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-md cursor-pointer"
+                >
+                  Got It, Close Guide
+                </button>
+              </div>
+
             </div>
           </div>
         )}
