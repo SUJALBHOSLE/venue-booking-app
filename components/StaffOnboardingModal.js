@@ -48,20 +48,20 @@ export default function StaffOnboardingModal({ isOpen, userEmail, userName, onCo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 md:p-8 shadow-2xl shadow-emerald-950/50 text-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-lg bg-slate-900 border border-emerald-500/30 rounded-2xl p-5 sm:p-8 shadow-2xl shadow-emerald-950/50 text-slate-100 max-h-[92vh] overflow-y-auto custom-scrollbar">
         {/* Glow effect */}
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center text-2xl shadow-lg shadow-emerald-500/30">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-indigo-600 flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-emerald-500/30 shrink-0">
               🏛️
             </div>
             <div>
-              <h2 className="text-xl font-bold text-white tracking-tight">Staff Department Onboarding</h2>
-              <p className="text-xs text-slate-400">First-Time Setup for Backend & Technical Staff</p>
+              <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Staff Department Onboarding</h2>
+              <p className="text-[11px] sm:text-xs text-slate-400">First-Time Setup for Backend & Technical Staff</p>
             </div>
           </div>
 

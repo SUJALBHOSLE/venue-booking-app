@@ -297,6 +297,7 @@ export default function RootLayout({ children }) {
           <title>Vidyalankar Dnyanpeeth Trust | Spatial Requisition Portal</title>
           <link rel="manifest" href="/manifest.json" />
           <meta name="theme-color" content="#f97316" />
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
         </head>
         <body className="min-h-screen bg-[#07080c] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden font-sans text-stone-100 selection:bg-orange-500 selection:text-white">
           <InspectProtection />
@@ -405,6 +406,7 @@ export default function RootLayout({ children }) {
         <title>Vidyalankar Dnyanpeeth Trust | Venue Booking Portal</title>
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#f97316" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
       </head>
       <body className="bg-amber-50/40 text-stone-900 font-sans min-h-screen">
         <InspectProtection />

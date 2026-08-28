@@ -75,17 +75,17 @@ export default function DepartmentTaskModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl p-6 md:p-7 shadow-2xl text-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl p-5 sm:p-7 shadow-2xl text-slate-100 max-h-[92vh] overflow-y-auto custom-scrollbar">
         {/* Department Accent Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl p-2.5 bg-slate-800 rounded-xl border border-slate-700">{departmentInfo.icon}</span>
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3 sm:pb-4 mb-4 sm:mb-5">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <span className="text-xl sm:text-2xl p-2 sm:p-2.5 bg-slate-800 rounded-xl border border-slate-700">{departmentInfo.icon}</span>
             <div>
-              <h3 className="text-lg font-bold text-white">
+              <h3 className="text-base sm:text-lg font-bold text-white">
                 {mode === 'assign' ? 'Assign Department Task' : 'Task Execution Control'}
               </h3>
-              <p className="text-xs text-slate-400">{departmentInfo.name}</p>
+              <p className="text-[11px] sm:text-xs text-slate-400">{departmentInfo.name}</p>
             </div>
           </div>
           <button
