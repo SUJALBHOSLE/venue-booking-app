@@ -6,58 +6,6 @@ import { Download, Calendar, MapPin, ArrowLeft, Clock, History, AlertTriangle, C
 import Link from 'next/link';
 import moment from 'moment';
 
-const MOCK_FALLBACK_BOOKINGS = [
-  {
-    id: "vdt-req-001",
-    institute: "VSIT",
-    event_name: "Annual Technical Symposium & TechFest",
-    coordinator: "Dr. Rohini K.",
-    user_email: "rohini.k@vsit.edu.in",
-    venue: "Auditorium, 6th Floor Activity Area",
-    start_time: moment().add(1, 'days').hours(10).minutes(0).toISOString(),
-    end_time: moment().add(1, 'days').hours(17).minutes(0).toISOString(),
-    status: "approved",
-    moderator_name: "Prof. S. Sharma",
-    approved_at: moment().subtract(2, 'hours').toISOString()
-  },
-  {
-    id: "vdt-req-002",
-    institute: "VIT",
-    event_name: "National Level Robotics Workshop",
-    coordinator: "Prof. Amit V.",
-    user_email: "amit.v@vit.edu.in",
-    venue: "VIT Amphitheatre, Y Block Seminar Hall",
-    start_time: moment().add(3, 'days').hours(9).minutes(30).toISOString(),
-    end_time: moment().add(3, 'days').hours(16).minutes(30).toISOString(),
-    status: "pending_admin"
-  },
-  {
-    id: "vdt-req-003",
-    institute: "VDT",
-    event_name: "Trustees & Faculty Advisory Summit",
-    coordinator: "Dr. V. Patil",
-    user_email: "v.patil@vdt.org",
-    venue: "Board Room (7th Floor)",
-    start_time: moment().add(5, 'days').hours(11).minutes(0).toISOString(),
-    end_time: moment().add(5, 'days').hours(14).minutes(0).toISOString(),
-    status: "pending"
-  },
-  {
-    id: "vdt-req-004",
-    institute: "VPT",
-    event_name: "Annual Inter-College Cultural Fest & Musical Night",
-    coordinator: "Prof. N. Kadam",
-    user_email: "n.kadam@vpt.edu.in",
-    venue: "VIT Amphitheatre",
-    start_time: moment().add(7, 'days').hours(10).minutes(0).toISOString(),
-    end_time: moment().add(7, 'days').hours(18).minutes(0).toISOString(),
-    status: "rejected",
-    rejection_reason: "Schedule Conflict: VIT Amphitheatre is pre-booked for Semester Examination Logistics setup.",
-    rejected_by: "Department Moderator",
-    rejected_at: moment().subtract(1, 'days').toISOString()
-  }
-];
-
 export default function MyBookings() {
   const [myBookings, setMyBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -74,11 +22,29 @@ export default function MyBookings() {
       if (!error && data && data.length > 0) {
         setMyBookings(data);
       } else {
-        setMyBookings(MOCK_FALLBACK_BOOKINGS);
+        const stored = typeof window !== 'undefined' ? localStorage.getItem('vdt_bookings_db') : null;
+        if (stored) {
+          try {
+            setMyBookings(JSON.parse(stored));
+          } catch (e) {
+            setMyBookings([]);
+          }
+        } else {
+          setMyBookings([]);
+        }
       }
     } catch (err) {
-      console.error("Failed to fetch bookings:", err);
-      setMyBookings(MOCK_FALLBACK_BOOKINGS);
+      console.warn("Using local storage fallback for bookings:", err);
+      const stored = typeof window !== 'undefined' ? localStorage.getItem('vdt_bookings_db') : null;
+      if (stored) {
+        try {
+          setMyBookings(JSON.parse(stored));
+        } catch (e) {
+          setMyBookings([]);
+        }
+      } else {
+        setMyBookings([]);
+      }
     } finally {
       setLoading(false);
     }

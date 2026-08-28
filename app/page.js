@@ -18,10 +18,13 @@ import { generateGatePass } from '@/utils/generatePDF';
 import LoginButton from '@/components/LoginButton';
 import ThemeToggle from '@/components/ThemeToggle';
 import InteractiveCalendarWidget from '@/components/InteractiveCalendarWidget';
+import StaffOnboardingModal from '@/components/StaffOnboardingModal';
+import DepartmentTaskModal from '@/components/DepartmentTaskModal';
 import { 
   getUserRolesRegistry, setUserRoleRights, removeUserRoleRights, resolveUserRole, 
   getAllUserProfiles, getUserProfile, adminUpdateUserProfile, performCompleteLogout,
-  isMasterAdmin, canModifyRole 
+  isMasterAdmin, canModifyRole, getDepartmentTasks, DEPARTMENTS, getUserDepartment,
+  updateDepartmentTaskStatus, getNextGatePassNumber
 } from '@/lib/accessControl';
 
 const SignatureCanvas = dynamic(() => import('react-signature-canvas'), { ssr: false });
@@ -123,7 +126,7 @@ const INITIAL_REQUIREMENTS_CATALOG = [
   }
 ];
 
-const INITIAL_MOCK_BOOKINGS = [];
+const INITIAL_PRODUCTION_BOOKINGS = [];
 
 export default function RequisitionPortal() {
   const [activeTab, setActiveTab] = useState('landing-calendar'); // 'landing-calendar', 'book', 'requirements', 'analytics', 'chatbot', 'moderator', 'admin', 'my-bookings'
@@ -135,7 +138,7 @@ export default function RequisitionPortal() {
   const [newUserNameInput, setNewUserNameInput] = useState('');
   const [newUserRoleInput, setNewUserRoleInput] = useState('moderator');
 
-  const [bookings, setBookings] = useState(INITIAL_MOCK_BOOKINGS);
+  const [bookings, setBookings] = useState(INITIAL_PRODUCTION_BOOKINGS);
   const [venues, setVenues] = useState(INITIAL_VENUES_DATABASE);
   const [selectedVenues, setSelectedVenues] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -222,6 +225,14 @@ export default function RequisitionPortal() {
   const [chatInput, setChatInput] = useState('');
   const [isChatOpen, setIsChatOpen] = useState(false);
 
+  // Staff Department Onboarding & Department Task Modal States
+  const [staffOnboardingOpen, setStaffOnboardingOpen] = useState(false);
+  const [deptTaskModalOpen, setDeptTaskModalOpen] = useState(false);
+  const [deptTaskModalMode, setDeptTaskModalMode] = useState('assign');
+  const [selectedBookingForTask, setSelectedBookingForTask] = useState(null);
+  const [selectedTaskForReview, setSelectedTaskForReview] = useState(null);
+  const [departmentTasks, setDepartmentTasks] = useState([]);
+
   // Signature Canvas Refs
   const facultySigCanvas = useRef(null);
   const moderatorSigCanvas = useRef(null);
@@ -235,6 +246,12 @@ export default function RequisitionPortal() {
   const isExternal = watch("isExternal");
 
   useEffect(() => {
+    setDepartmentTasks(getDepartmentTasks());
+    const handleTasksUpdate = () => {
+      setDepartmentTasks(getDepartmentTasks());
+    };
+    window.addEventListener('vdt-tasks-updated', handleTasksUpdate);
+
     const syncUserAuthSession = async (liveSession) => {
       let email = liveSession?.user?.email?.trim()?.toLowerCase() || '';
       if (!email && typeof window !== 'undefined') {
@@ -262,6 +279,13 @@ export default function RequisitionPortal() {
         if (myProfile) {
           if (myProfile.name) setValue('coordinatorName', myProfile.name);
           if (myProfile.institute) setValue('institute', myProfile.institute);
+        }
+
+        // Trigger staff department onboarding for backend staff on first sign-in
+        const userDept = getUserDepartment(email);
+        const isStaff = role !== 'faculty';
+        if (isStaff && !userDept && !myProfile?.isStaffOnboarded) {
+          setStaffOnboardingOpen(true);
         }
       } else {
         setUserEmail('');
@@ -465,12 +489,12 @@ export default function RequisitionPortal() {
       } else if (localSaved.length > 0) {
         setBookings(localSaved);
       } else {
-        setBookings(INITIAL_MOCK_BOOKINGS);
+        setBookings(INITIAL_PRODUCTION_BOOKINGS);
       }
     } catch (err) {
       console.warn("Using local bookings storage fallback:", err);
       if (localSaved.length > 0) setBookings(localSaved);
-      else setBookings(INITIAL_MOCK_BOOKINGS);
+      else setBookings(INITIAL_PRODUCTION_BOOKINGS);
     }
     setLoading(false);
   };
@@ -478,22 +502,24 @@ export default function RequisitionPortal() {
   // --- DOUBLE BOOKING & CONFLICT DETECTION HELPER ---
   const getConflictBooking = (venueName, reqDate, reqStartTime, reqEndTime, currentBookingId = null) => {
     if (!venueName || !reqDate || !reqStartTime || !reqEndTime) return null;
-    const cleanVenue = venueName.trim().toLowerCase();
-    
+
+    const reqStart = moment(`${reqDate} ${reqStartTime}`, "YYYY-MM-DD hh:mm A");
+    const reqEnd = moment(`${reqDate} ${reqEndTime}`, "YYYY-MM-DD hh:mm A");
+
+    if (!reqStart.isValid() || !reqEnd.isValid()) return null;
+
     return bookings.find(b => {
-      if (b.status !== 'approved') return false;
+      if (b.status === 'rejected') return false;
       if (currentBookingId && b.id === currentBookingId) return false;
-      
+
       const bookedVenues = (b.venue || '').split(',').map(v => v.trim().toLowerCase());
-      if (!bookedVenues.includes(cleanVenue)) return false;
-      
+      if (!bookedVenues.includes(venueName.trim().toLowerCase())) return false;
+
       const bStart = moment(b.start_time);
       const bEnd = moment(b.end_time);
-      const slotStart = moment(`${reqDate} ${reqStartTime}`, 'YYYY-MM-DD hh:mm A');
-      const slotEnd = moment(`${reqDate} ${reqEndTime}`, 'YYYY-MM-DD hh:mm A');
       
-      if (!slotStart.isValid() || !slotEnd.isValid() || !bStart.isValid() || !bEnd.isValid()) return false;
-      return slotStart.isBefore(bEnd) && slotEnd.isAfter(bStart);
+      if (!bStart.isValid() || !bEnd.isValid()) return false;
+      return reqStart.isBefore(bEnd) && reqEnd.isAfter(bStart);
     });
   };
 
@@ -1421,6 +1447,7 @@ Your department moderator reviews the requisition first, then forwards it to the
             )}
 
             {/* 9. MEDIA & STREAMING TASKS */}
+            {/* 9. MEDIA & STREAMING TASKS */}
             {(userRole === 'media_technician' || userRole === 'admin') && (
               <button 
                 onClick={() => setActiveTab('media-tasks')}
@@ -1431,7 +1458,45 @@ Your department moderator reviews the requisition first, then forwards it to the
               </button>
             )}
 
-            {/* 10. ADMIN CONSOLE & VENUE SPEC MANAGER */}
+            {/* 10. DEPARTMENT HEAD DISPATCH */}
+            {(userRole === 'department_head' || userRole === 'admin') && (
+              <button 
+                onClick={() => setActiveTab('dept-head-dispatch')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'dept-head-dispatch' ? 'bg-teal-600 text-white shadow-lg shadow-teal-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <Building2 size={15}/> 
+                <span>Dept Head Dispatch</span>
+              </button>
+            )}
+
+            {/* 11. TECHNICIAN TASK EXECUTION */}
+            {(userRole === 'technician' || userRole === 'admin') && (
+              <button 
+                onClick={() => setActiveTab('technician-tasks')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'technician-tasks' ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <Wrench size={15}/> 
+                <span>My Assigned Tasks</span>
+                {departmentTasks.filter(t => t.status === 'assigned' || t.status === 'in_progress').length > 0 && (
+                  <span className="bg-cyan-400 text-stone-950 text-[10px] px-1.5 py-0.5 rounded-full font-black">
+                    {departmentTasks.filter(t => t.status === 'assigned' || t.status === 'in_progress').length}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* 12. EVENTS FLOW SCHEDULE */}
+            {(userRole === 'events_incharge' || userRole === 'admin' || userRole === 'moderator') && (
+              <button 
+                onClick={() => setActiveTab('events-flow')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'events-flow' ? 'bg-fuchsia-600 text-white shadow-lg shadow-fuchsia-600/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
+              >
+                <CalendarClock size={15}/> 
+                <span>Event Flow & Schedules</span>
+              </button>
+            )}
+
+            {/* 13. ADMIN CONSOLE & VENUE SPEC MANAGER */}
             {userRole === 'admin' && (
               <button 
                 onClick={() => setActiveTab('admin')}
@@ -1447,7 +1512,7 @@ Your department moderator reviews the requisition first, then forwards it to the
               </button>
             )}
 
-            {/* 11. MY REQUISITIONS */}
+            {/* 14. MY REQUISITIONS */}
             <button 
               onClick={() => setActiveTab('my-bookings')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all shrink-0 ${activeTab === 'my-bookings' ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/30' : (theme === 'light' ? 'text-amber-950 hover:bg-amber-300/80' : 'text-stone-400 hover:text-white hover:bg-stone-900')}`}
@@ -2215,132 +2280,223 @@ Your department moderator reviews the requisition first, then forwards it to the
         {/* ====================================================================== */}
         {/* TAB 4: ANALYTICS & DEMAND INSIGHTS DASHBOARD */}
         {/* ====================================================================== */}
-        {activeTab === 'analytics' && (
-          <div className="animate-fade-in-up space-y-6 max-w-6xl mx-auto">
-            
-            <div className="glass-orange rounded-3xl p-6 sm:p-8 text-stone-900 shadow-3d flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-amber-950 flex items-center gap-2">
-                  <BarChart3 size={24} className="text-orange-600"/> Venue Usage & Demand Analytics Dashboard
-                </h2>
-                <p className="text-xs sm:text-sm font-semibold text-amber-900 mt-1">
-                  Real-time analytics on venue popularity, peak booking hours, demand ratios, and logistics equipment frequency across Vidyalankar Dnyanpeeth Trust.
-                </p>
-              </div>
-            </div>
+        {activeTab === 'analytics' && (() => {
+          // Dynamic Analytics Calculations for Real Production
+          const totalReqs = bookings.length;
+          const approvedCount = bookings.filter(b => b.status === 'approved').length;
+          const pendingCount = bookings.filter(b => b.status === 'pending' || b.status === 'pending_admin').length;
+          
+          const dynamicApprovalRate = totalReqs > 0 
+            ? ((approvedCount / totalReqs) * 100).toFixed(1) + '%' 
+            : '0%';
 
-            {/* Metrics KPI Overview */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Total Requisitions</span>
-                <span className="text-2xl sm:text-3xl font-black text-white">{bookings.length + 18}</span>
-                <span className="text-[10px] text-emerald-400 font-bold block mt-1">+14% vs last month</span>
-              </div>
+          // Compute Venue Demand Rankings
+          const venueFrequency = {};
+          bookings.forEach(b => {
+            if (b.venue) {
+              const vList = b.venue.split(',').map(s => s.trim()).filter(Boolean);
+              vList.forEach(vName => {
+                venueFrequency[vName] = (venueFrequency[vName] || 0) + 1;
+              });
+            }
+          });
 
-              <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Approval Rate</span>
-                <span className="text-2xl sm:text-3xl font-black text-emerald-400">92.4%</span>
-                <span className="text-[10px] text-stone-400 font-bold block mt-1">Active campus moderation</span>
-              </div>
+          const dynamicVenueRankings = Object.keys(venueFrequency).map(vName => {
+            const matched = venues.find(v => v.name.toLowerCase() === vName.toLowerCase());
+            const count = venueFrequency[vName];
+            const pct = totalReqs > 0 ? Math.round((count / totalReqs) * 100) : 0;
+            return {
+              name: vName,
+              capacity: matched ? matched.capacity : 'N/A',
+              count,
+              percentage: pct
+            };
+          }).sort((a, b) => b.count - a.count);
 
-              <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Highest Demand Venue</span>
-                <span className="text-lg font-black text-orange-400 truncate block">Auditorium</span>
-                <span className="text-[10px] text-amber-400 font-bold block mt-1">300 seating capacity</span>
-              </div>
+          const topVenue = dynamicVenueRankings.length > 0 ? dynamicVenueRankings[0] : null;
 
-              <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Peak Time Slot</span>
-                <span className="text-lg font-black text-blue-400 block">10:00 AM - 02:00 PM</span>
-                <span className="text-[10px] text-stone-400 font-bold block mt-1">Wednesdays & Thursdays</span>
-              </div>
-            </div>
+          // Compute Peak Time Slot
+          const slotFrequency = {};
+          bookings.forEach(b => {
+            if (b.start_time && b.end_time) {
+              const sTime = moment(b.start_time).format('hh:mm A');
+              const eTime = moment(b.end_time).format('hh:mm A');
+              const slot = `${sTime} - ${eTime}`;
+              slotFrequency[slot] = (slotFrequency[slot] || 0) + 1;
+            }
+          });
+          const sortedSlots = Object.entries(slotFrequency).sort((a, b) => b[1] - a[1]);
+          const peakSlot = sortedSlots.length > 0 ? sortedSlots[0][0] : 'No Data Yet';
+          const peakSlotSub = sortedSlots.length > 0 ? `${sortedSlots[0][1]} requisitions in slot` : 'Awaiting booking trends';
 
-            {/* Visual Charts & Rankings */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          // Compute Logistics Equipment Demand
+          const equipCounts = {};
+          REQUIREMENTS.forEach(req => {
+            equipCounts[req.label] = 0;
+          });
+
+          bookings.forEach(b => {
+            if (b.items?.requirements && typeof b.items.requirements === 'object') {
+              Object.keys(b.items.requirements).forEach(k => {
+                equipCounts[k] = (equipCounts[k] || 0) + 1;
+              });
+            } else if (b.items && typeof b.items === 'object') {
+              Object.keys(b.items).forEach(k => {
+                if (equipCounts[k] !== undefined) {
+                  equipCounts[k] = (equipCounts[k] || 0) + 1;
+                }
+              });
+            }
+          });
+
+          const dynamicEquipRankings = Object.entries(equipCounts)
+            .filter(([_, count]) => count > 0)
+            .map(([label, count]) => ({
+              label,
+              count,
+              percentage: totalReqs > 0 ? Math.round((count / totalReqs) * 100) : 0
+            }))
+            .sort((a, b) => b.count - a.count);
+
+          const rankingColors = [
+            { text: 'text-orange-400', bg: 'bg-orange-500', pill: 'bg-orange-500/20' },
+            { text: 'text-blue-400', bg: 'bg-blue-500', pill: 'bg-blue-500/20' },
+            { text: 'text-amber-400', bg: 'bg-amber-500', pill: 'bg-amber-500/20' },
+            { text: 'text-emerald-400', bg: 'bg-emerald-500', pill: 'bg-emerald-500/20' },
+            { text: 'text-purple-400', bg: 'bg-purple-500', pill: 'bg-purple-500/20' },
+            { text: 'text-rose-400', bg: 'bg-rose-500', pill: 'bg-rose-500/20' }
+          ];
+
+          return (
+            <div className="animate-fade-in-up space-y-6 max-w-6xl mx-auto">
               
-              {/* Venue Demand Ranking */}
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
-                <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center justify-between border-b border-stone-800 pb-3">
-                  <span>Most Demanded Venues</span>
-                  <span className="text-[10px] text-orange-400 font-bold">BY BOOKING FREQUENCY</span>
-                </h3>
-
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <div className="flex justify-between font-bold text-stone-200 mb-1">
-                      <span>1. Auditorium (300 Seats)</span>
-                      <span className="text-orange-400">38% Demand</span>
-                    </div>
-                    <div className="h-2.5 bg-stone-900 rounded-full overflow-hidden">
-                      <div className="h-full bg-orange-500 rounded-full w-[38%]"></div>
-                    </div>
+              <div className="glass-orange rounded-3xl p-6 sm:p-8 text-stone-900 shadow-3d flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-amber-950 flex items-center gap-2">
+                    <BarChart3 size={24} className="text-orange-600"/> Venue Usage & Demand Analytics Dashboard
+                  </h2>
+                  <p className="text-xs sm:text-sm font-semibold text-amber-900 mt-1">
+                    Real-time production analytics on venue popularity, peak booking hours, demand ratios, and logistics equipment frequency across Vidyalankar Dnyanpeeth Trust.
+                  </p>
+                </div>
+                {totalReqs > 0 && (
+                  <div className="bg-amber-950/10 backdrop-blur-md px-4 py-2 rounded-2xl border border-amber-950/20 text-xs font-bold text-amber-950">
+                    Live Data: {totalReqs} Active Requisition{totalReqs > 1 ? 's' : ''}
                   </div>
+                )}
+              </div>
 
-                  <div>
-                    <div className="flex justify-between font-bold text-stone-200 mb-1">
-                      <span>2. VIT Amphitheatre (500 Seats)</span>
-                      <span className="text-blue-400">24% Demand</span>
-                    </div>
-                    <div className="h-2.5 bg-stone-900 rounded-full overflow-hidden">
-                      <div className="h-full bg-blue-500 rounded-full w-[24%]"></div>
-                    </div>
-                  </div>
+              {/* Metrics KPI Overview */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
+                  <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Total Requisitions</span>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{totalReqs}</span>
+                  <span className="text-[10px] text-emerald-400 font-bold block mt-1">
+                    {totalReqs > 0 ? `${approvedCount} approved, ${pendingCount} pending` : 'No requisitions placed yet'}
+                  </span>
+                </div>
 
-                  <div>
-                    <div className="flex justify-between font-bold text-stone-200 mb-1">
-                      <span>3. Y Block Seminar Hall (150 Seats)</span>
-                      <span className="text-amber-400">18% Demand</span>
-                    </div>
-                    <div className="h-2.5 bg-stone-900 rounded-full overflow-hidden">
-                      <div className="h-full bg-amber-500 rounded-full w-[18%]"></div>
-                    </div>
-                  </div>
+                <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
+                  <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Approval Rate</span>
+                  <span className="text-2xl sm:text-3xl font-black text-emerald-400">{dynamicApprovalRate}</span>
+                  <span className="text-[10px] text-stone-400 font-bold block mt-1">
+                    {totalReqs > 0 ? 'Active campus moderation' : 'Awaiting initial requisitions'}
+                  </span>
+                </div>
 
-                  <div>
-                    <div className="flex justify-between font-bold text-stone-200 mb-1">
-                      <span>4. Board Room 7th Floor (25 Seats)</span>
-                      <span className="text-emerald-400">12% Demand</span>
-                    </div>
-                    <div className="h-2.5 bg-stone-900 rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-500 rounded-full w-[12%]"></div>
-                    </div>
-                  </div>
+                <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
+                  <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Highest Demand Venue</span>
+                  <span className="text-lg font-black text-orange-400 truncate block">
+                    {topVenue ? topVenue.name : 'None Recorded'}
+                  </span>
+                  <span className="text-[10px] text-amber-400 font-bold block mt-1">
+                    {topVenue ? `${topVenue.count} bookings (${topVenue.capacity} seats)` : '0 bookings recorded'}
+                  </span>
+                </div>
+
+                <div className="bg-stone-950/80 border border-stone-800 p-5 rounded-3xl shadow-xl">
+                  <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest block mb-1">Peak Time Slot</span>
+                  <span className="text-lg font-black text-blue-400 block truncate">{peakSlot}</span>
+                  <span className="text-[10px] text-stone-400 font-bold block mt-1">{peakSlotSub}</span>
                 </div>
               </div>
 
-              {/* Equipment Demand Frequency */}
-              <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
-                <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center justify-between border-b border-stone-800 pb-3">
-                  <span>Logistics Equipment Demand</span>
-                  <span className="text-[10px] text-blue-400 font-bold">REQUISITION CHECKLIST</span>
-                </h3>
+              {/* Visual Charts & Rankings */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                {/* Venue Demand Ranking */}
+                <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
+                  <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center justify-between border-b border-stone-800 pb-3">
+                    <span>Most Demanded Venues</span>
+                    <span className="text-[10px] text-orange-400 font-bold">BY BOOKING FREQUENCY</span>
+                  </h3>
 
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between p-3 bg-stone-900 rounded-2xl border border-stone-800">
-                    <span className="font-bold text-stone-200">🔊 Sound System & Microphones</span>
-                    <span className="bg-orange-500/20 text-orange-400 px-3 py-1 rounded-xl text-xs font-black">94% Requests</span>
-                  </div>
+                  {dynamicVenueRankings.length === 0 ? (
+                    <div className="py-12 px-4 text-center space-y-2">
+                      <BarChart3 className="mx-auto text-stone-600 mb-2" size={36} />
+                      <p className="text-xs font-bold text-stone-300 uppercase tracking-wider">No Venue Demand Data</p>
+                      <p className="text-[11px] text-stone-500 max-w-sm mx-auto leading-relaxed">
+                        Venue demand percentages and ranking metrics will automatically generate in real-time as requisitions are submitted.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      {dynamicVenueRankings.slice(0, 6).map((vItem, idx) => {
+                        const col = rankingColors[idx % rankingColors.length];
+                        return (
+                          <div key={vItem.name}>
+                            <div className="flex justify-between font-bold text-stone-200 mb-1">
+                              <span>{idx + 1}. {vItem.name} {vItem.capacity !== 'N/A' && `(${vItem.capacity} Seats)`}</span>
+                              <span className={col.text}>{vItem.percentage}% Demand ({vItem.count})</span>
+                            </div>
+                            <div className="h-2.5 bg-stone-900 rounded-full overflow-hidden">
+                              <div 
+                                className={`h-full ${col.bg} rounded-full transition-all duration-500`} 
+                                style={{ width: `${Math.max(vItem.percentage, 4)}%` }}
+                              ></div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
-                  <div className="flex items-center justify-between p-3 bg-stone-900 rounded-2xl border border-stone-800">
-                    <span className="font-bold text-stone-200">📹 HD Projector & Video Wall</span>
-                    <span className="bg-blue-500/20 text-blue-400 px-3 py-1 rounded-xl text-xs font-black">81% Requests</span>
-                  </div>
+                {/* Equipment Demand Frequency */}
+                <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl space-y-4">
+                  <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center justify-between border-b border-stone-800 pb-3">
+                    <span>Logistics Equipment Demand</span>
+                    <span className="text-[10px] text-blue-400 font-bold">REQUISITION CHECKLIST</span>
+                  </h3>
 
-                  <div className="flex items-center justify-between p-3 bg-stone-900 rounded-2xl border border-stone-800">
-                    <span className="font-bold text-stone-200">☕ VIP Catering & High Tea</span>
-                    <span className="bg-amber-500/20 text-amber-400 px-3 py-1 rounded-xl text-xs font-black">65% Requests</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-3 bg-stone-900 rounded-2xl border border-stone-800">
-                    <span className="font-bold text-stone-200">🎥 4K Live Streaming Setup</span>
-                    <span className="bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-xl text-xs font-black">42% Requests</span>
-                  </div>
+                  {dynamicEquipRankings.length === 0 ? (
+                    <div className="py-12 px-4 text-center space-y-2">
+                      <LayoutGrid className="mx-auto text-stone-600 mb-2" size={36} />
+                      <p className="text-xs font-bold text-stone-300 uppercase tracking-wider">No Logistics Requisitions</p>
+                      <p className="text-[11px] text-stone-500 max-w-sm mx-auto leading-relaxed">
+                        Equipment frequency metrics will dynamically calculate from incoming requisition requirements checklist.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      {dynamicEquipRankings.slice(0, 6).map((eq, idx) => {
+                        const col = rankingColors[idx % rankingColors.length];
+                        return (
+                          <div key={eq.label} className="flex items-center justify-between p-3 bg-stone-900 rounded-2xl border border-stone-800">
+                            <span className="font-bold text-stone-200 truncate pr-2">{eq.label}</span>
+                            <span className={`${col.pill} ${col.text} px-3 py-1 rounded-xl text-xs font-black shrink-0`}>
+                              {eq.percentage}% ({eq.count} req{eq.count > 1 ? 's' : ''})
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ====================================================================== */}
         {/* TAB 5: VDT AI VENUE ASSISTANT CHATBOT */}
@@ -4506,6 +4662,260 @@ Your department moderator reviews the requisition first, then forwards it to the
             </div>
           </div>
         )}
+
+        {/* ====================================================================== */}
+        {/* TAB: DEPARTMENT HEAD TASK DISPATCH */}
+        {/* ====================================================================== */}
+        {activeTab === 'dept-head-dispatch' && (userRole === 'department_head' || userRole === 'admin') && (
+          <div className="animate-fade-in-up space-y-6 max-w-6xl mx-auto">
+            <div className="bg-gradient-to-r from-teal-950/80 to-slate-900 border border-teal-500/30 rounded-3xl p-6 sm:p-8 text-white shadow-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="bg-teal-500/20 text-teal-300 border border-teal-500/30 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                  Department Head (HOD) Portal
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight mt-2 flex items-center gap-2.5">
+                  <Building2 size={24} className="text-teal-400"/> Technical & Operations Task Dispatch
+                </h2>
+                <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  Review upcoming venue requisitions requiring department resources and assign specialized setup tasks directly to registered technicians.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 self-stretch sm:self-auto">
+                <div className="bg-slate-900/90 border border-teal-500/20 px-4 py-2.5 rounded-2xl text-center">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Total Active Tasks</span>
+                  <span className="text-lg font-black text-teal-400">{departmentTasks.length}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bookings Requiring Department Action */}
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                <Sparkles size={14} className="text-teal-400"/> Approved & Upcoming Requisitions For Dispatch
+              </h3>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {bookings.map((booking) => {
+                  const bookingTasks = departmentTasks.filter(t => t.bookingId === booking.id);
+                  return (
+                    <div key={booking.id} className="bg-slate-900 border border-slate-800 hover:border-teal-500/40 rounded-2xl p-5 shadow-lg transition-all space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-teal-400 bg-teal-950/60 border border-teal-800/60 px-2.5 py-0.5 rounded-md">
+                            {booking.institute || 'VDT'} • Pass #{booking.pass_number || booking.id?.slice(0, 8)}
+                          </span>
+                          <h4 className="text-sm font-bold text-white mt-1.5 leading-snug">{booking.event_name}</h4>
+                          <p className="text-xs text-slate-400 mt-0.5">{booking.venue} • {booking.start_time ? moment(booking.start_time).format('D MMM, h:mm A') : 'Scheduled'}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBookingForTask(booking);
+                            setDeptTaskModalMode('assign');
+                            setDeptTaskModalOpen(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-500 shadow-md shadow-teal-950/50 shrink-0 flex items-center gap-1.5"
+                        >
+                          <Send size={11}/> Assign Task
+                        </button>
+                      </div>
+
+                      {/* Dispatched Tasks for this booking */}
+                      {bookingTasks.length > 0 && (
+                        <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                          <span className="text-[10px] font-bold uppercase text-slate-500">Assigned Tasks:</span>
+                          {bookingTasks.map(t => (
+                            <div 
+                              key={t.id}
+                              onClick={() => {
+                                setSelectedTaskForReview(t);
+                                setDeptTaskModalMode('review');
+                                setDeptTaskModalOpen(true);
+                              }}
+                              className="p-2 bg-slate-950/60 border border-slate-800/80 hover:border-teal-500/30 rounded-lg text-xs flex items-center justify-between cursor-pointer"
+                            >
+                              <span className="text-slate-300 font-medium truncate max-w-[200px]">{t.taskTitle}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                t.status === 'completed' ? 'bg-emerald-500/20 text-emerald-300' :
+                                t.status === 'rejected' ? 'bg-rose-500/20 text-rose-300' :
+                                t.status === 'modification_requested' ? 'bg-amber-500/20 text-amber-300' :
+                                'bg-blue-500/20 text-blue-300'
+                              }`}>
+                                {t.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* TAB: TECHNICIAN TASK EXECUTION PORTAL */}
+        {/* ====================================================================== */}
+        {activeTab === 'technician-tasks' && (userRole === 'technician' || userRole === 'admin') && (
+          <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
+            <div className="bg-gradient-to-r from-cyan-950/80 to-slate-900 border border-cyan-500/30 rounded-3xl p-6 sm:p-8 text-white shadow-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                  Technician Operations Desk
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight mt-2 flex items-center gap-2.5">
+                  <Wrench size={24} className="text-cyan-400"/> Assigned Logistics & Setup Tasks
+                </h2>
+                <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  View tasks assigned by your Department Head. If a task cannot be executed as scheduled, use <strong>Modify Task</strong> or <strong>Reject Task</strong> to request updates.
+                </p>
+              </div>
+            </div>
+
+            {/* Task List */}
+            <div className="space-y-4">
+              {departmentTasks.length === 0 ? (
+                <div className="text-center py-20 bg-slate-900/60 rounded-3xl border border-dashed border-slate-800 text-slate-400">
+                  <Wrench size={36} className="mx-auto text-slate-600 mb-3" />
+                  <p className="font-bold text-sm">No tasks assigned at this moment.</p>
+                </div>
+              ) : (
+                departmentTasks.map((t) => (
+                  <div key={t.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          t.status === 'completed' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                          t.status === 'rejected' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                          t.status === 'modification_requested' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                          'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                        }`}>
+                          {t.status.replace('_', ' ')}
+                        </span>
+                        <h4 className="text-base font-bold text-white mt-1">{t.taskTitle}</h4>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTaskForReview(t);
+                            setDeptTaskModalMode('technician_action');
+                            setDeptTaskModalOpen(true);
+                          }}
+                          className="px-4 py-2 rounded-xl text-xs font-bold text-cyan-300 bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/40 shadow-sm"
+                        >
+                          Execute / Modify / Reject Task →
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800/80 text-xs space-y-1 text-slate-300">
+                      <p><strong className="text-slate-400">Target Event:</strong> {t.eventName} ({t.venue})</p>
+                      <p><strong className="text-slate-400">Assigned By:</strong> {t.assignedBy}</p>
+                      {t.taskDescription && <p><strong className="text-slate-400">Instructions:</strong> {t.taskDescription}</p>}
+                      {t.rejectionReason && <p className="text-rose-400 font-bold"><strong>Rejection Reason:</strong> {t.rejectionReason}</p>}
+                      {t.modificationNotes && <p className="text-amber-400 font-bold"><strong>Modification Notes:</strong> {t.modificationNotes}</p>}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* TAB: EVENTS FLOW & TIMELINE SCHEDULE FOR EVENTS TEAM */}
+        {/* ====================================================================== */}
+        {activeTab === 'events-flow' && (userRole === 'events_incharge' || userRole === 'admin' || userRole === 'moderator') && (
+          <div className="animate-fade-in-up space-y-6 max-w-6xl mx-auto">
+            <div className="bg-gradient-to-r from-fuchsia-950/80 to-slate-900 border border-fuchsia-500/30 rounded-3xl p-6 sm:p-8 text-white shadow-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                  Events Management Desk
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight mt-2 flex items-center gap-2.5">
+                  <CalendarClock size={24} className="text-fuchsia-400"/> Approved Event Flow & Stage Timelines
+                </h2>
+                <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  Access complete post-approval schedule timelines, VIP guest flows, stage handovers, and certified Gate Passes.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {bookings.filter(b => b.status === 'approved').map((b) => (
+                <div key={b.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2.5 py-0.5 rounded-md">
+                        APPROVED GATE PASS #{b.pass_number || b.id?.slice(0, 8)}
+                      </span>
+                      <h4 className="text-base font-bold text-white mt-1">{b.event_name}</h4>
+                      <p className="text-xs text-slate-400">{b.venue} • Coordinator: {b.coordinator}</p>
+                    </div>
+
+                    <button
+                      onClick={() => generateGatePass(b)}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 shadow-md flex items-center gap-1.5"
+                    >
+                      <Download size={13}/> Download Gate Pass PDF
+                    </button>
+                  </div>
+
+                  {/* Stage Timeline */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                      <span className="text-[10px] font-bold text-fuchsia-400 uppercase block">1. Setup & Handover</span>
+                      <p className="text-slate-300 mt-0.5">T-60 min: Stage inspection & AV checklist verification</p>
+                    </div>
+                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                      <span className="text-[10px] font-bold text-fuchsia-400 uppercase block">2. Main Proceedings</span>
+                      <p className="text-slate-300 mt-0.5">{moment(b.start_time).format('h:mm A')} - {moment(b.end_time).format('h:mm A')}</p>
+                    </div>
+                    <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                      <span className="text-[10px] font-bold text-fuchsia-400 uppercase block">3. Auditorium Clearance</span>
+                      <p className="text-slate-300 mt-0.5">Post-Event: Equipment tally & venue restoration</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ====================================================================== */}
+        {/* FIRST TIME STAFF DEPARTMENT ONBOARDING MODAL */}
+        {/* ====================================================================== */}
+        <StaffOnboardingModal
+          isOpen={staffOnboardingOpen}
+          userEmail={userEmail}
+          userName={userEmail ? userEmail.split('@')[0] : 'Staff Member'}
+          onComplete={({ department, role }) => {
+            setStaffOnboardingOpen(false);
+            setUserRole(role);
+            setUserRolesRegistry(getUserRolesRegistry());
+            alert(`✅ Department configured as ${department}. Welcome to your role portal!`);
+          }}
+          onCancel={() => setStaffOnboardingOpen(false)}
+        />
+
+        {/* ====================================================================== */}
+        {/* DEPARTMENT TASK DISPATCH & REVIEW MODAL */}
+        {/* ====================================================================== */}
+        <DepartmentTaskModal
+          isOpen={deptTaskModalOpen}
+          mode={deptTaskModalMode}
+          booking={selectedBookingForTask}
+          task={selectedTaskForReview}
+          currentUser={{ email: userEmail, role: userRole, department: getUserDepartment(userEmail) }}
+          onClose={() => setDeptTaskModalOpen(false)}
+          onTaskUpdated={() => setDepartmentTasks(getDepartmentTasks())}
+        />
 
         {/* ====================================================================== */}
         {/* COMPREHENSIVE PORTAL USER GUIDE & FAQ MODAL */}

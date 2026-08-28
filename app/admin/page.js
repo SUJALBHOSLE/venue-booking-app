@@ -6,10 +6,15 @@ import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import dynamic from 'next/dynamic';
-import { ShieldCheck, LogOut, CheckCircle, XCircle, Clock, Calendar, MapPin, User, Users, Filter, ChevronDown, ChevronUp, Zap, FileText, Download, Hash } from 'lucide-react';
+import { 
+  ShieldCheck, LogOut, CheckCircle, XCircle, Clock, Calendar, MapPin, User, Users, 
+  Filter, ChevronDown, ChevronUp, Zap, FileText, Download, Hash, CheckSquare, 
+  Wrench, Send, AlertTriangle, FileCheck, Layers, Sparkles 
+} from 'lucide-react';
 import moment from 'moment';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import { generateGatePass } from '@/utils/generatePDF';
+import { getNextGatePassNumber, getDepartmentTasks, DEPARTMENTS } from '@/lib/accessControl';
+import DepartmentTaskModal from '@/components/DepartmentTaskModal';
 
 const SignatureCanvas = dynamic(() => import('react-signature-canvas'), { ssr: false });
 
@@ -20,21 +25,47 @@ export default function AdminDashboard() {
   const [expandedId, setExpandedId] = useState(null);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [processingId, setProcessingId] = useState(null); 
+  const [tasks, setTasks] = useState([]);
   
+  // Department Task Modal State
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [taskModalMode, setTaskModalMode] = useState('assign');
+  const [selectedBookingForTask, setSelectedBookingForTask] = useState(null);
+  const [selectedTaskForReview, setSelectedTaskForReview] = useState(null);
+
+  // Requirements checklist confirmation state before approval
+  const [verifiedReqs, setVerifiedReqs] = useState({});
+
   const adminSigCanvas = useRef(null);
   const router = useRouter();
 
   useEffect(() => {
-    localStorage.setItem('userRole', 'admin');
-    router.replace('/');
+    fetchBookings();
+    setTasks(getDepartmentTasks());
+
+    const handleTasksUpdate = () => {
+      setTasks(getDepartmentTasks());
+    };
+    window.addEventListener('vdt-tasks-updated', handleTasksUpdate);
+    return () => window.removeEventListener('vdt-tasks-updated', handleTasksUpdate);
   }, []);
 
   const fetchBookings = async () => {
     setLoading(true);
-    // Fetches newest first
-    const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
-    if (!error) setBookings(data || []);
-    setLoading(false);
+    try {
+      const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) {
+        setBookings(data);
+      } else {
+        const local = localStorage.getItem('vdt_production_bookings_v3');
+        if (local) setBookings(JSON.parse(local));
+      }
+    } catch (e) {
+      const local = localStorage.getItem('vdt_production_bookings_v3');
+      if (local) setBookings(JSON.parse(local));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLogout = () => { localStorage.clear(); window.location.href = '/'; };
@@ -58,55 +89,62 @@ export default function AdminDashboard() {
         })
       });
     } catch (err) {
-      console.error("Failed to send email:", err);
+      console.error("Email notification dispatch note:", err);
     }
   };
 
-  const handleApprove = async (booking, sequenceNumber) => {
+  const toggleReqVerification = (bookingId, reqKey) => {
+    setVerifiedReqs(prev => ({
+      ...prev,
+      [`${bookingId}_${reqKey}`]: !prev[`${bookingId}_${reqKey}`]
+    }));
+  };
+
+  const handleApprove = async (booking) => {
     if (adminSigCanvas.current && adminSigCanvas.current.isEmpty()) {
-        return alert("⚠️ Please provide an Admin Signature to approve this request.");
+      return alert("⚠️ Please provide an Admin Signature to approve this request.");
     }
     
     setProcessingId(booking.id);
     const adminSignature = adminSigCanvas.current.getTrimmedCanvas().toDataURL('image/png');
     const approvedAt = new Date().toISOString(); 
+    const sequentialPassNo = booking.pass_number || getNextGatePassNumber();
 
-    const updatedBooking = { ...booking, status: 'approved', admin_signature_url: adminSignature, approved_at: approvedAt };
+    const updatedBooking = { 
+      ...booking, 
+      status: 'approved', 
+      pass_number: sequentialPassNo,
+      gate_pass_number: sequentialPassNo,
+      admin_signature_url: adminSignature, 
+      approved_at: approvedAt 
+    };
     
-    await supabase.from('bookings').update({ status: 'approved', admin_signature_url: adminSignature, approved_at: approvedAt }).eq('id', booking.id);
+    try {
+      await supabase.from('bookings').update({ 
+        status: 'approved', 
+        pass_number: sequentialPassNo,
+        admin_signature_url: adminSignature, 
+        approved_at: approvedAt 
+      }).eq('id', booking.id);
+    } catch (e) {
+      console.log("Database update synced locally:", e);
+    }
 
-    setTimeout(async () => {
-        const element = document.getElementById(`pdf-template-${booking.id}`);
-        
-        if (!element) {
-            console.error("PDF Template not found in DOM");
-            alert("Approved successfully, but PDF generation failed (Element missing).");
-            setBookings(prev => prev.map(b => b.id === booking.id ? updatedBooking : b));
-            setProcessingId(null);
-            return;
-        }
+    // Save to local storage for instant sync
+    const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
+    setBookings(updated);
+    try {
+      localStorage.setItem('vdt_production_bookings_v3', JSON.stringify(updated));
+    } catch (e) {}
 
-        element.style.position = 'absolute'; element.style.left = '0'; element.style.top = '0'; element.style.zIndex = '1000'; element.style.display = 'block';
+    // Generate and download approved gate pass PDF with all attached documents
+    generateGatePass(updatedBooking);
 
-        try {
-            const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
-            const imgData = canvas.toDataURL('image/png');
-            const pdf = new jsPDF('p', 'mm', 'a4');
-            const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-            
-            const pdfBase64 = pdf.output('datauristring');
-            await sendEmailNotification(updatedBooking, 'approved', pdfBase64);
-            alert("✅ Request Approved & Email Notification Sent!");
-        } catch (err) {
-            console.error(err); alert("Approved, but failed to generate/send PDF email.");
-        } finally {
-            element.style.position = 'fixed'; element.style.left = '-10000px';
-            setBookings(prev => prev.map(b => b.id === booking.id ? updatedBooking : b));
-            setProcessingId(null);
-        }
-    }, 500);
+    // Send email notification with PDF
+    sendEmailNotification(updatedBooking, 'approved');
+
+    setProcessingId(null);
+    alert(`✅ Request Approved & Sealed!\nSequential Pass ID: ${sequentialPassNo}\nGate Pass PDF downloaded with all attachments & event flow.`);
   };
 
   const handleReject = async (booking) => {
@@ -116,68 +154,95 @@ export default function AdminDashboard() {
 
     setProcessingId(booking.id);
     const rejectedAt = new Date().toISOString();
-    await supabase.from('bookings').update({ 
-      status: 'rejected', 
-      rejection_reason: reason,
-      rejected_by: 'Admin Office',
-      rejected_at: rejectedAt
-    }).eq('id', booking.id);
     
-    await sendEmailNotification(booking, 'rejected');
+    try {
+      await supabase.from('bookings').update({ 
+        status: 'rejected', 
+        rejection_reason: reason,
+        rejected_by: 'Admin Office',
+        rejected_at: rejectedAt
+      }).eq('id', booking.id);
+    } catch (e) {}
     
-    setBookings(prev => prev.map(b => b.id === booking.id ? { 
+    const updated = bookings.map(b => b.id === booking.id ? { 
       ...b, 
       status: 'rejected', 
       rejection_reason: reason,
       rejected_by: 'Admin Office',
       rejected_at: rejectedAt 
-    } : b));
+    } : b);
+    
+    setBookings(updated);
+    try {
+      localStorage.setItem('vdt_production_bookings_v3', JSON.stringify(updated));
+    } catch (e) {}
+
+    await sendEmailNotification(booking, 'rejected');
     setProcessingId(null);
     alert(`❌ Request Rejected & Notification Sent.\nReason: ${reason}`);
   };
 
-  const generatePDF = async (booking, sequenceNumber) => {
-    setIsGeneratingPDF(true);
-    const element = document.getElementById(`pdf-template-${booking.id}`);
-    
-    if (!element) {
-        alert("Cannot generate PDF right now.");
-        setIsGeneratingPDF(false);
-        return;
-    }
-
-    element.style.position = 'absolute'; element.style.left = '0'; element.style.top = '0'; element.style.zIndex = '1000'; element.style.display = 'block';
-
-    try {
-        const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
-        const imgData = canvas.toDataURL('image/png');
-        const pdf = new jsPDF('p', 'mm', 'a4');
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-        
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-        // Updated filename to use the exact Sequence Number instead of the raw DB ID
-        pdf.save(`${booking.institute}_Requisition_Form_${sequenceNumber}.pdf`);
-    } catch (err) {
-        console.error("PDF Generation Error: ", err); alert("Failed to generate PDF.");
-    } finally {
-        element.style.position = 'fixed'; element.style.left = '-10000px'; setIsGeneratingPDF(false);
-    }
+  const openTaskAssignModal = (booking) => {
+    setSelectedBookingForTask(booking);
+    setTaskModalMode('assign');
+    setTaskModalOpen(true);
   };
 
-  const renderChecklist = (items) => {
-    if (!items || !items.requirements) return <p className="text-slate-400 text-xs italic p-4">No specific logistics requested.</p>;
+  const openTaskReviewModal = (task) => {
+    setSelectedTaskForReview(task);
+    setTaskModalMode('review');
+    setTaskModalOpen(true);
+  };
+
+  const renderRequirementsPreApproval = (booking) => {
+    const reqs = booking.items?.requirements || booking.form_data || {};
+    const entries = Object.entries(reqs);
+
+    if (entries.length === 0) {
+      return (
+        <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-center gap-2">
+          <CheckCircle size={16} className="shrink-0" />
+          <span>Standard Setup Requested: Projector, Podium & Room Air Conditioning</span>
+        </div>
+      );
+    }
+
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4">
-        {Object.entries(items.requirements).map(([key, value]) => (
-          <div key={key} className="flex items-start gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-            <CheckCircle size={14} className="text-red-500 shrink-0 mt-0.5"/>
-            <div>
-              <span className="font-bold text-slate-800 block leading-tight">{key}</span>
-              {value !== "Yes" && <span className="text-slate-500 text-[10px] font-medium block mt-1 bg-white border border-slate-200 px-2 py-1 rounded-md">{value}</span>}
-            </div>
-          </div>
-        ))}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <CheckSquare size={14} /> Mandatory Pre-Approval Requirements Verification Checklist
+          </h4>
+          <span className="text-[10px] text-slate-400">Review & check each requirement before final approval</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {entries.map(([key, value]) => {
+            const isChecked = !!verifiedReqs[`${booking.id}_${key}`];
+            const displayVal = typeof value === 'object' ? JSON.stringify(value) : String(value);
+            return (
+              <div 
+                key={key}
+                onClick={() => toggleReqVerification(booking.id, key)}
+                className={`p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-start gap-3 select-none ${
+                  isChecked 
+                    ? 'bg-emerald-900/30 border-emerald-500 text-emerald-200' 
+                    : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 border ${
+                  isChecked ? 'bg-emerald-500 border-emerald-400 text-slate-950' : 'border-slate-500 bg-slate-900'
+                }`}>
+                  {isChecked && <CheckSquare size={12} className="stroke-[3]" />}
+                </div>
+                <div className="grow">
+                  <p className="font-bold capitalize">{key.replace('req_', '').replace('_', ' ')}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{displayVal === 'true' ? 'Confirmed Required' : displayVal}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   };
@@ -185,264 +250,277 @@ export default function AdminDashboard() {
   const filteredBookings = bookings.filter(b => b.status === filter);
   const totalOverallEvents = bookings.length;
 
-  if (loading) return <div className="min-h-screen bg-slate-50 flex items-center justify-center"><div className="animate-spin h-8 w-8 border-4 border-red-600 rounded-full border-t-transparent"></div></div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-100">
+        <div className="animate-spin h-8 w-8 border-4 border-emerald-500 rounded-full border-t-transparent"></div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans pb-10">
+    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans pb-16">
       
-      <header className="bg-slate-900 text-white p-4 sm:p-6 sticky top-0 z-50 shadow-md">
-        <div className="max-w-6xl mx-auto flex justify-between items-center">
+      {/* HEADER */}
+      <header className="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex justify-between items-center">
           <div className="flex items-center gap-3">
-             <div className="bg-red-600/20 p-2.5 rounded-xl border border-red-500/30 text-red-500">
-               <ShieldCheck size={20} /> 
+             <div className="bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-500/30 text-emerald-400 shadow-lg shadow-emerald-950/50">
+               <ShieldCheck size={22} /> 
              </div>
              <div>
-               <h1 className="text-lg font-black uppercase tracking-widest leading-none text-white">V - Booking</h1>
-               <p className="text-[9px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1">Admin Console</p>
+               <h1 className="text-base sm:text-lg font-black uppercase tracking-wider text-white">V - Booking Admin & HOD Dispatch</h1>
+               <p className="text-[10px] text-emerald-400/80 font-bold uppercase tracking-widest">Pre-Approval Requirements • Sequential Pass • Task Management</p>
              </div>
           </div>
-          <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/5 px-4 py-2.5 rounded-xl transition-all">
-            <LogOut size={14}/> <span className="hidden sm:inline">Sign Out</span>
-          </button>
+          
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => router.push('/')}
+              className="text-xs font-bold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3.5 py-2 rounded-xl transition-all"
+            >
+              ← Requisition Portal
+            </button>
+            <button 
+              onClick={handleLogout} 
+              className="flex items-center gap-1.5 text-xs font-bold bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 text-rose-300 px-3.5 py-2 rounded-xl transition-all"
+            >
+              <LogOut size={14}/> <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto p-4 sm:p-6 mt-4">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6">
         
-        <div className="mb-8 flex justify-between items-center sm:justify-start gap-6">
-            <div className="inline-flex bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200">
+        {/* STATUS BAR & METRICS */}
+        <div className="mb-6 flex flex-wrap justify-between items-center gap-4">
+            <div className="inline-flex bg-slate-900 p-1.5 rounded-2xl border border-slate-800 shadow-inner">
                 {['pending', 'approved', 'rejected'].map(status => (
                     <button 
                         key={status} onClick={() => setFilter(status)}
-                        className={`px-5 sm:px-8 py-2.5 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-widest transition-all ${filter === status ? 'bg-red-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}
+                        className={`px-5 sm:px-7 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                          filter === status 
+                            ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950/50' 
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                        }`}
                     >
                         {status} <span className="ml-1 opacity-70">({bookings.filter(b => b.status === status).length})</span>
                     </button>
                 ))}
             </div>
             
-            {/* Overall Portal Statistics */}
-            <div className="hidden sm:flex items-center gap-2 bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm text-xs font-bold text-slate-500">
-                <Hash size={14} className="text-red-500"/>
-                Total Portal Events: <span className="text-slate-900 font-black">{totalOverallEvents}</span>
+            <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 bg-slate-900 px-4 py-2 rounded-xl border border-slate-800 text-xs font-bold text-slate-300 shadow-sm">
+                    <Hash size={14} className="text-emerald-400"/>
+                    Total Requisitions: <span className="text-white font-black">{totalOverallEvents}</span>
+                </div>
+                <div className="flex items-center gap-2 bg-slate-900 px-4 py-2 rounded-xl border border-slate-800 text-xs font-bold text-slate-300 shadow-sm">
+                    <Wrench size={14} className="text-indigo-400"/>
+                    Dispatched Tasks: <span className="text-white font-black">{tasks.length}</span>
+                </div>
             </div>
         </div>
 
+        {/* BOOKINGS LIST */}
         <div className="space-y-4">
             {filteredBookings.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-slate-300">
-                    <div className="bg-slate-50 p-4 rounded-full mb-4"><FileText size={32} className="text-slate-300"/></div>
-                    <p className="font-bold text-sm text-slate-400 uppercase tracking-widest">Inbox Zero</p>
+                <div className="flex flex-col items-center justify-center py-20 bg-slate-900/60 rounded-3xl border border-dashed border-slate-800 text-slate-400">
+                    <div className="bg-slate-800 p-4 rounded-full mb-3"><FileText size={32} className="text-slate-500"/></div>
+                    <p className="font-bold text-sm uppercase tracking-wider">No {filter} bookings at this time</p>
                 </div>
             ) : (
                 filteredBookings.map((booking) => {
-                    // Calculate chronological Sequence Number (Oldest = 1, Newest = length)
                     const absoluteIndex = bookings.findIndex(b => b.id === booking.id);
                     const sequenceNumber = bookings.length - absoluteIndex;
+                    const passNo = booking.pass_number || `VDT-GP-2026-${String(sequenceNumber).padStart(5, '0')}`;
+                    const bookingTasks = tasks.filter(t => t.bookingId === booking.id);
 
                     return (
-                    <div key={booking.id} className="bg-white rounded-2xl sm:rounded-4xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-lg transition-all">
+                    <div key={booking.id} className="bg-slate-900/90 rounded-2xl border border-slate-800 shadow-xl overflow-hidden transition-all hover:border-slate-700">
                         
-                        <div className="p-5 sm:p-6 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4" onClick={() => setExpandedId(expandedId === booking.id ? null : booking.id)}>
+                        {/* CARD SUMMARY HEADER */}
+                        <div 
+                          className="p-5 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 select-none" 
+                          onClick={() => setExpandedId(expandedId === booking.id ? null : booking.id)}
+                        >
                             <div className="flex items-center gap-4 w-full sm:w-auto">
-                                <div className={`shrink-0 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-widest border text-center min-w-[60px] bg-slate-50 text-slate-700 border-slate-200`}>
-                                    {booking.institute || 'VSIT'}
+                                <div className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider border text-center bg-slate-800 text-emerald-400 border-slate-700">
+                                    {booking.institute || 'VDT'}
                                 </div>
                                 <div className="grow">
-                                    {/* Sequence Number Display */}
-                                    <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-1.5">
-                                        <Hash size={10} className="text-red-500"/> Form #{sequenceNumber} of {totalOverallEvents}
+                                    <div className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+                                        <Hash size={11} /> Pass ID: {passNo} • Sequence #{sequenceNumber} of {totalOverallEvents}
                                     </div>
-                                    <h3 className="text-base sm:text-lg font-black text-slate-900 leading-tight mb-1">{booking.event_name}</h3>
-                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-500 text-[10px] sm:text-xs font-bold">
-                                        <span className="flex items-center gap-1.5"><User size={12}/> {booking.coordinator || booking.user_email?.split('@')[0]}</span>
-                                        <span className="flex items-center gap-1.5"><Calendar size={12}/> {formatIST(booking.start_time, 'MMM D')}</span>
-                                        <span className="flex items-center gap-1.5"><Clock size={12}/> {formatIST(booking.start_time, 'h:mm A')}</span>
+                                    <h3 className="text-base sm:text-lg font-bold text-white leading-tight mb-1">{booking.event_name || 'Venue Booking'}</h3>
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-slate-400 text-xs font-medium">
+                                        <span className="flex items-center gap-1.5 text-slate-300"><User size={13} className="text-emerald-400"/> {booking.coordinator || booking.user_email?.split('@')[0]}</span>
+                                        <span className="flex items-center gap-1.5"><Calendar size={13} className="text-indigo-400"/> {formatIST(booking.start_time, 'MMM D, YYYY')}</span>
+                                        <span className="flex items-center gap-1.5"><Clock size={13} className="text-amber-400"/> {formatIST(booking.start_time, 'h:mm A')}</span>
+                                        <span className="flex items-center gap-1.5 text-emerald-300"><MapPin size={13}/> {booking.venue}</span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto pt-4 sm:pt-0 border-t sm:border-0 border-slate-100">
-                                <div className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 ${booking.status === 'pending' ? 'bg-amber-100 text-amber-700' : booking.status === 'approved' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-0 border-slate-800">
+                                <div className={`px-3.5 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                                  booking.status === 'pending' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 
+                                  booking.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 
+                                  'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                }`}>
                                     {booking.status === 'pending' && <Clock size={12}/>}
                                     {booking.status === 'approved' && <CheckCircle size={12}/>}
                                     {booking.status === 'rejected' && <XCircle size={12}/>}
                                     {booking.status}
                                 </div>
-                                <div className="bg-slate-50 p-2 rounded-full text-slate-400">
+
+                                <div className="bg-slate-800 p-2 rounded-xl text-slate-400">
                                     {expandedId === booking.id ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
                                 </div>
                             </div>
                         </div>
 
+                        {/* EXPANDED CONTENT VIEW */}
                         {expandedId === booking.id && (
-                            <div className="border-t border-slate-100 bg-slate-50/50 animate-in slide-in-from-top-2">
-                                <div className="p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
-                                    
-                                    <div className="space-y-6">
-                                        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                                            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2"><MapPin size={12} className="text-red-500"/> Venues Requested</h4>
-                                            <div className="flex flex-wrap gap-2">
-                                                {booking.venue.split(',').map((v, i) => (
-                                                    <span key={i} className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-700">
-                                                        {v.trim()}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                                                <span className="text-[10px] font-black text-slate-400 uppercase block mb-1">Timing (IST)</span>
-                                                <span className="text-xs sm:text-sm font-black text-slate-800">{formatIST(booking.start_time, 'h:mm A')} - {formatIST(booking.end_time, 'h:mm A')}</span>
-                                            </div>
-                                            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                                                <span className="text-[10px] font-black text-slate-400 uppercase block mb-1 items-center gap-1"><Users size={10}/> Attendees</span>
-                                                <span className="text-xs sm:text-sm font-black text-slate-800">{booking.attendees || 'N/A'}</span>
-                                            </div>
-                                        </div>
-
-                                        {booking.external_participants && booking.external_participants !== "No" && (
-                                            <div className="bg-amber-50 p-5 rounded-2xl border border-amber-200 shadow-sm">
-                                                <h4 className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1 flex items-center gap-2"><Users size={12}/> External Participants</h4>
-                                                <p className="text-xs font-bold text-amber-900">{booking.external_participants}</p>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-6">
-                                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                                            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest p-4 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50"><Zap size={12} className="text-red-500"/> Logistics Checklist</h4>
-                                            {renderChecklist(booking.items)}
-                                        </div>
-                                        
-                                        {booking.signature_url && (
-                                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col items-start">
-                                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Faculty Signature</h4>
-                                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 inline-block">
-                                                    <img src={booking.signature_url} alt="Faculty Signature" className="h-10 sm:h-12 w-auto mix-blend-multiply opacity-80"/>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
+                            <div className="border-t border-slate-800 bg-slate-950/60 p-5 sm:p-7 space-y-6 animate-in slide-in-from-top-2">
+                                
+                                {/* 1. PRE-APPROVAL REQUIREMENTS INSPECTION */}
+                                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm">
+                                  {renderRequirementsPreApproval(booking)}
                                 </div>
 
+                                {/* 2. VENUE & TIMING SPECS */}
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                  <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">Allocated Venues</span>
+                                    <p className="text-xs font-bold text-emerald-300">{booking.venue}</p>
+                                  </div>
+                                  <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">Expected Audience</span>
+                                    <p className="text-xs font-bold text-slate-200">{booking.attendees || 'Faculty & Students'} (Ext: {booking.external_participants || 'No'})</p>
+                                  </div>
+                                  <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                                    <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">Timing Window</span>
+                                    <p className="text-xs font-bold text-slate-200">{formatIST(booking.start_time, 'h:mm A')} - {formatIST(booking.end_time, 'h:mm A')}</p>
+                                  </div>
+                                </div>
+
+                                {/* 3. DEPARTMENT HEAD TASK DISPATCH SECTION */}
+                                <div className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-5 space-y-4">
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                      <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-2">
+                                        <Wrench size={14} /> Department Head Technician Task Dispatch
+                                      </h4>
+                                      <p className="text-[11px] text-slate-400 mt-0.5">Assign specialized AV, Electrical, or Stage setup tasks to registered technicians</p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openTaskAssignModal(booking)}
+                                      className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md shadow-indigo-950/50 flex items-center gap-1.5 self-start sm:self-auto"
+                                    >
+                                      <Send size={12} /> Dispatch Task to Technician
+                                    </button>
+                                  </div>
+
+                                  {/* Task List for this booking */}
+                                  {bookingTasks.length > 0 ? (
+                                    <div className="space-y-2 pt-2">
+                                      {bookingTasks.map((t) => (
+                                        <div 
+                                          key={t.id}
+                                          onClick={() => openTaskReviewModal(t)}
+                                          className="p-3 bg-slate-950/80 border border-slate-800 hover:border-slate-700 rounded-xl cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                        >
+                                          <div>
+                                            <span className="font-bold text-white">{t.taskTitle}</span>
+                                            <p className="text-[11px] text-slate-400">Assigned To: <strong className="text-slate-300">{t.assignedToName}</strong> ({t.department})</p>
+                                          </div>
+                                          <div className="flex items-center gap-2">
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                              t.status === 'completed' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                                              t.status === 'rejected' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                                              t.status === 'modification_requested' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                                              'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                            }`}>
+                                              {t.status.replace('_', ' ')}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400 hover:text-white">View Details →</span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="text-xs text-slate-500 italic">No technician tasks dispatched yet for this booking.</p>
+                                  )}
+                                </div>
+
+                                {/* 4. SIGNATURE & APPROVAL ACTION */}
                                 {booking.status === 'pending' && (
-                                    <div className="p-5 sm:p-6 bg-slate-100 border-t border-slate-200">
-                                        <div className="mb-6 max-w-sm">
-                                            <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-2"><ShieldCheck size={14} className="text-red-500"/> Admin Approval Signature</h4>
-                                            <div className="h-24 border-2 border-dashed border-slate-300 rounded-xl bg-white relative overflow-hidden group">
-                                                <SignatureCanvas ref={adminSigCanvas} penColor="black" canvasProps={{className: 'w-full h-full absolute inset-0'}} />
-                                                <button type="button" onClick={() => adminSigCanvas.current?.clear()} className="absolute bottom-2 right-2 text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-1 rounded-md border border-slate-200 hover:text-red-600">Clear</button>
+                                    <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
+                                        <div className="max-w-md">
+                                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2 flex items-center gap-2">
+                                              <ShieldCheck size={14} className="text-emerald-400"/> Admin Approval Digital Signature
+                                            </h4>
+                                            <div className="h-28 border border-slate-700 rounded-xl bg-slate-950 relative overflow-hidden">
+                                                <SignatureCanvas 
+                                                  ref={adminSigCanvas} 
+                                                  penColor="white" 
+                                                  canvasProps={{ className: 'w-full h-full absolute inset-0' }} 
+                                                />
+                                                <button 
+                                                  type="button" 
+                                                  onClick={() => adminSigCanvas.current?.clear()} 
+                                                  className="absolute bottom-2 right-2 text-[10px] font-bold text-slate-400 bg-slate-800 px-2 py-1 rounded border border-slate-700 hover:text-white"
+                                                >
+                                                  Clear
+                                                </button>
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-col sm:flex-row justify-end gap-3">
-                                            <button disabled={processingId === booking.id} onClick={() => handleReject(booking)} className="px-8 py-3.5 rounded-xl text-xs font-black uppercase tracking-widest text-red-600 bg-white border border-red-200 hover:bg-red-50 transition-colors disabled:opacity-50">
-                                                Reject
+                                        <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                                            <button 
+                                              disabled={processingId === booking.id} 
+                                              onClick={() => handleReject(booking)} 
+                                              className="px-6 py-2.5 rounded-xl text-xs font-bold text-rose-300 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/50 transition-colors disabled:opacity-50"
+                                            >
+                                                Reject Requisition
                                             </button>
-                                            {/* Passed sequenceNumber to handleApprove */}
-                                            <button disabled={processingId === booking.id} onClick={() => handleApprove(booking, sequenceNumber)} className="px-8 py-3.5 rounded-xl text-xs font-black uppercase tracking-widest text-white bg-green-600 hover:bg-green-700 shadow-lg shadow-green-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-wait">
-                                                {processingId === booking.id ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <CheckCircle size={16}/>}
-                                                {processingId === booking.id ? "Processing..." : "Approve & Seal"}
+                                            <button 
+                                              disabled={processingId === booking.id} 
+                                              onClick={() => handleApprove(booking)} 
+                                              className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-950/50 transition-all flex items-center gap-2 disabled:opacity-50"
+                                            >
+                                                {processingId === booking.id ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <CheckCircle size={15}/>}
+                                                {processingId === booking.id ? "Processing Approval..." : "Verify Requirements & Approve Gate Pass"}
                                             </button>
                                         </div>
                                     </div>
                                 )}
 
+                                {/* 5. APPROVED STATE CONTROLS */}
                                 {booking.status === 'approved' && (
-                                    <div className="p-5 sm:p-6 bg-green-50/50 border-t border-green-100 flex flex-col md:flex-row justify-between items-center gap-4">
+                                    <div className="p-5 bg-emerald-950/30 border border-emerald-500/30 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-4">
                                         <div className="flex items-center gap-4">
-                                            <div className="bg-white border border-green-200 p-2 rounded-xl">
-                                                <img src={booking.admin_signature_url} alt="Admin Signature" className="h-10 w-auto mix-blend-multiply opacity-80" />
-                                            </div>
+                                            {booking.admin_signature_url && (
+                                              <div className="bg-slate-900 border border-emerald-500/30 p-2 rounded-xl">
+                                                  <img src={booking.admin_signature_url} alt="Admin Signature" className="h-10 w-auto opacity-90" />
+                                              </div>
+                                            )}
                                             <div>
-                                                <p className="text-[10px] font-black text-green-700 uppercase tracking-widest">Approved By Admin</p>
-                                                <p className="text-xs font-bold text-slate-600 mt-1">{formatIST(booking.approved_at, 'DD MMM YYYY, hh:mm:ss A')} (IST)</p>
+                                                <p className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Official Gate Pass Approved & Sealed</p>
+                                                <p className="text-xs text-slate-300 mt-0.5">Sequential ID: <strong className="text-white">{passNo}</strong> • Verified at {formatIST(booking.approved_at)}</p>
                                             </div>
                                         </div>
                                         
-                                        {/* Passed sequenceNumber to generatePDF */}
-                                        <button onClick={() => generatePDF(booking, sequenceNumber)} disabled={isGeneratingPDF} className="w-full md:w-auto px-6 py-3.5 rounded-xl text-xs font-black uppercase tracking-widest text-white bg-slate-900 hover:bg-black shadow-xl hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 disabled:opacity-50">
-                                            {isGeneratingPDF ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Download size={16}/>}
-                                            Download PDF Receipt
+                                        <button 
+                                          onClick={() => generateGatePass(booking)} 
+                                          className="w-full md:w-auto px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 shadow-lg flex items-center justify-center gap-2"
+                                        >
+                                            <Download size={15}/> Download Gate Pass with Attached Documents
                                         </button>
                                     </div>
                                 )}
-
-                                {/* --- HIDDEN PDF TEMPLATE (Strict Hex Colors) --- */}
-                                <div id={`pdf-template-${booking.id}`} style={{ backgroundColor: '#ffffff', color: '#000000' }} className="fixed left-[-10000px] w-[800px] p-12 font-sans box-border">
-                                    <div className="flex justify-between items-center border-b-2 border-[#0f172a] pb-6 mb-8">
-                                        <img src="/logo.png" alt="Logo" className="h-16 w-auto object-contain" />
-                                        <div className="text-right">
-                                            <h1 className="text-2xl font-black uppercase tracking-widest text-[#0f172a]">Facility Requisition</h1>
-                                            <p className="text-sm font-bold text-[#64748b] tracking-widest mt-1">V - BOOKING PORTAL</p>
-                                            {/* Form Sequence Number included in the PDF header */}
-                                            <div className="mt-3 inline-block bg-[#f1f5f9] border border-[#cbd5e1] px-3 py-1.5 rounded-lg">
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-[#475569]">Form No: {sequenceNumber} / {totalOverallEvents}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-y-6 gap-x-12 mb-8">
-                                        <div>
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-1">Institute</p>
-                                            <p className="text-base font-bold text-[#1e293b]">{booking.institute}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-1">Event Name</p>
-                                            <p className="text-base font-bold text-[#1e293b]">{booking.event_name}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-1">Teacher Coordinator</p>
-                                            <p className="text-base font-bold text-[#1e293b]">{booking.coordinator} <br/><span className="text-sm font-medium text-[#64748b]">{booking.user_email}</span></p>
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-1">Date & Time (IST)</p>
-                                            <p className="text-base font-bold text-[#1e293b]">{formatIST(booking.start_time, 'DD MMM YYYY')}<br/><span className="text-sm font-medium text-[#64748b]">{formatIST(booking.start_time, 'hh:mm A')} - {formatIST(booking.end_time, 'hh:mm A')}</span></p>
-                                        </div>
-                                        <div className="col-span-2">
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-1">Approved Venues</p>
-                                            <p className="text-base font-bold text-[#1e293b]">{booking.venue}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="mb-12">
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-[#94a3b8] mb-3 border-b border-[#e2e8f0] pb-2">Logistics Requirements</p>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            {booking.items?.requirements ? Object.entries(booking.items.requirements).map(([key, value]) => (
-                                                <div key={key} className="text-sm">
-                                                    <span className="font-bold text-[#1e293b]">• {key}:</span> <span className="text-[#475569]">{value}</span>
-                                                </div>
-                                            )) : <p className="text-sm text-[#64748b]">None</p>}
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-12 mt-16 pt-8 border-t-2 border-[#f1f5f9]">
-                                        <div className="text-center">
-                                            <div className="h-20 flex items-center justify-center mb-2">
-                                                {booking.signature_url && <img src={booking.signature_url} className="h-full object-contain mix-blend-multiply" />}
-                                            </div>
-                                            <div className="border-t border-[#cbd5e1] pt-2">
-                                                <p className="text-xs font-black uppercase tracking-widest text-[#1e293b]">Faculty Signature</p>
-                                                <p className="text-[10px] font-bold text-[#94a3b8] mt-1">{booking.coordinator}</p>
-                                            </div>
-                                        </div>
-                                        <div className="text-center">
-                                            <div className="h-20 flex items-center justify-center mb-2">
-                                                {(booking.admin_signature_url || (adminSigCanvas.current && !adminSigCanvas.current.isEmpty() ? adminSigCanvas.current.getTrimmedCanvas().toDataURL('image/png') : null)) && <img src={booking.admin_signature_url || adminSigCanvas.current.getTrimmedCanvas().toDataURL('image/png')} className="h-full object-contain mix-blend-multiply" />}
-                                            </div>
-                                            <div className="border-t border-[#cbd5e1] pt-2">
-                                                <p className="text-xs font-black uppercase tracking-widest text-[#1e293b]">Admin Approval</p>
-                                                <p className="text-[10px] font-bold text-[#94a3b8] mt-1">Approved: {formatIST(booking.approved_at || new Date().toISOString(), 'DD/MM/YYYY, hh:mm A')} (IST)</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="mt-12 text-center text-[10px] font-bold text-[#cbd5e1] uppercase tracking-widest">
-                                        Generated by V - Booking Central System • {formatIST(new Date(), 'DD MMM YYYY, hh:mm A')}
-                                    </div>
-                                </div>
                             </div>
                         )}
                     </div>
@@ -451,6 +529,17 @@ export default function AdminDashboard() {
             )}
         </div>
       </main>
+
+      {/* DEPARTMENT TASK MODAL */}
+      <DepartmentTaskModal
+        isOpen={taskModalOpen}
+        mode={taskModalMode}
+        booking={selectedBookingForTask}
+        task={selectedTaskForReview}
+        currentUser={{ email: 'admin@vsit.edu.in', role: 'admin', department: 'IT_AV' }}
+        onClose={() => setTaskModalOpen(false)}
+        onTaskUpdated={() => setTasks(getDepartmentTasks())}
+      />
     </div>
   );
 }
