@@ -11,12 +11,14 @@ import {
   Calendar, Clock, ShieldCheck, CheckCircle2, XCircle, Download, Search, 
   Edit3, FileText, ChevronRight, Sparkles, Filter, Info, UserCheck, Award, ArrowRight, Building2,
   BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check, Upload,
-  HelpCircle, ExternalLink, FileCheck, ClipboardList, Layers, Cpu, Wrench
+  HelpCircle, ExternalLink, FileCheck, ClipboardList, Layers, Cpu, Wrench, Palette
 } from 'lucide-react';
 import moment from 'moment';
 import { generateGatePass } from '@/utils/generatePDF';
 import LoginButton from '@/components/LoginButton';
 import ThemeToggle from '@/components/ThemeToggle';
+import ThemeStudioModal from '@/components/ThemeStudioModal';
+import ManualDownloadsModal from '@/components/ManualDownloadsModal';
 import InteractiveCalendarWidget from '@/components/InteractiveCalendarWidget';
 import StaffOnboardingModal from '@/components/StaffOnboardingModal';
 import DepartmentTaskModal from '@/components/DepartmentTaskModal';
@@ -26,6 +28,7 @@ import {
   isMasterAdmin, canModifyRole, getDepartmentTasks, DEPARTMENTS, getUserDepartment,
   updateDepartmentTaskStatus, getNextGatePassNumber
 } from '@/lib/accessControl';
+import { getSavedThemePalette, applyThemePaletteToDOM } from '@/lib/themeManager';
 
 const SignatureCanvas = dynamic(() => import('react-signature-canvas'), { ssr: false });
 
@@ -232,6 +235,8 @@ export default function RequisitionPortal() {
   const [selectedBookingForTask, setSelectedBookingForTask] = useState(null);
   const [selectedTaskForReview, setSelectedTaskForReview] = useState(null);
   const [departmentTasks, setDepartmentTasks] = useState([]);
+  const [themeStudioOpen, setThemeStudioOpen] = useState(false);
+  const [manualsModalOpen, setManualsModalOpen] = useState(false);
 
   // Signature Canvas Refs
   const facultySigCanvas = useRef(null);
@@ -246,16 +251,40 @@ export default function RequisitionPortal() {
   const isExternal = watch("isExternal");
 
   useEffect(() => {
+    applyThemePaletteToDOM(getSavedThemePalette());
     setDepartmentTasks(getDepartmentTasks());
+    setUserRolesRegistry(getUserRolesRegistry());
+    setUserProfiles(getAllUserProfiles());
+
     const handleTasksUpdate = () => {
       setDepartmentTasks(getDepartmentTasks());
     };
     window.addEventListener('vdt-tasks-updated', handleTasksUpdate);
 
+    const handleRolesUpdate = () => {
+      const reg = getUserRolesRegistry();
+      setUserRolesRegistry(reg);
+      const email = (window.sessionStorage?.getItem('userEmail') || window.localStorage?.getItem('userEmail') || '').trim().toLowerCase();
+      if (email) {
+        const updatedRole = resolveUserRole(email);
+        setUserRole(updatedRole);
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('userRole', updatedRole);
+          window.localStorage.setItem('userRole', updatedRole);
+        }
+      }
+    };
+    window.addEventListener('vdt-roles-updated', handleRolesUpdate);
+
+    const handleProfilesUpdate = () => {
+      setUserProfiles(getAllUserProfiles());
+    };
+    window.addEventListener('vdt-profiles-updated', handleProfilesUpdate);
+
     const syncUserAuthSession = async (liveSession) => {
       let email = liveSession?.user?.email?.trim()?.toLowerCase() || '';
       if (!email && typeof window !== 'undefined') {
-        email = (window.sessionStorage.getItem('userEmail') || '').trim().toLowerCase();
+        email = (window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail') || '').trim().toLowerCase();
       }
       if (!email) {
         try {
@@ -271,6 +300,8 @@ export default function RequisitionPortal() {
         if (typeof window !== 'undefined') {
           window.sessionStorage.setItem('userEmail', email);
           window.sessionStorage.setItem('userRole', role);
+          window.localStorage.setItem('userEmail', email);
+          window.localStorage.setItem('userRole', role);
         }
 
         const profiles = getAllUserProfiles();
@@ -309,7 +340,6 @@ export default function RequisitionPortal() {
     };
     window.addEventListener('vdt-auth-change', handleCustomAuth);
 
-    setUserRolesRegistry(getUserRolesRegistry());
     fetchBookingsFromDatabase();
 
     // Load custom persisted venues from localStorage
@@ -348,6 +378,10 @@ export default function RequisitionPortal() {
 
     // Cross-tab and local storage real-time synchronization
     const handleStorageChange = (e) => {
+      if (e.key === 'vdt_user_roles_registry') handleRolesUpdate();
+      if (e.key === 'vdt_user_profiles_registry') handleProfilesUpdate();
+      if (e.key === 'vdt_dept_tasks_registry') setDepartmentTasks(getDepartmentTasks());
+      if (e.key === 'vdt_active_theme_palette') applyThemePaletteToDOM(getSavedThemePalette());
       if (e.key === 'vdt_bookings_db' && e.newValue) {
         try {
           const updated = JSON.parse(e.newValue);
@@ -371,6 +405,9 @@ export default function RequisitionPortal() {
     return () => {
       subscription.unsubscribe();
       window.removeEventListener('vdt-auth-change', handleCustomAuth);
+      window.removeEventListener('vdt-tasks-updated', handleTasksUpdate);
+      window.removeEventListener('vdt-roles-updated', handleRolesUpdate);
+      window.removeEventListener('vdt-profiles-updated', handleProfilesUpdate);
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('vdt-booking-sync', handleLocalSync);
     };
@@ -1357,6 +1394,34 @@ Your department moderator reviews the requisition first, then forwards it to the
             >
               <HelpCircle size={16} className="text-orange-500 animate-pulse"/>
               <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">Guide (?)</span>
+            </button>
+
+            {/* Official PDF Manuals Button */}
+            <button
+              onClick={() => setManualsModalOpen(true)}
+              title="Download Graphic PDF Manuals for Each Access Tier & Developer"
+              className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                theme === 'light' 
+                  ? 'bg-amber-100/90 border-amber-300 text-amber-950 hover:bg-amber-200' 
+                  : 'bg-stone-900 border-stone-700 text-emerald-400 hover:bg-stone-800'
+              }`}
+            >
+              <FileCheck size={16} className="text-emerald-500" />
+              <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">PDF Manuals</span>
+            </button>
+
+            {/* Theme Studio Button */}
+            <button
+              onClick={() => setThemeStudioOpen(true)}
+              title="UI Color Palette & 3D Theme Studio (10s Live Preview & Rollback)"
+              className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                theme === 'light' 
+                  ? 'bg-amber-100/90 border-amber-300 text-amber-950 hover:bg-amber-200' 
+                  : 'bg-stone-900 border-stone-700 text-amber-400 hover:bg-stone-800'
+              }`}
+            >
+              <Palette size={16} className="text-orange-500" />
+              <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">Theme Studio</span>
             </button>
 
             <ThemeToggle theme={theme} setTheme={setTheme} />
@@ -5002,6 +5067,22 @@ Your department moderator reviews the requisition first, then forwards it to the
             </div>
           </div>
         )}
+
+        {/* ====================================================================== */}
+        {/* THEME & COLOR PALETTE STUDIO MODAL WITH 10S AUTO-ROLLBACK */}
+        {/* ====================================================================== */}
+        <ThemeStudioModal
+          isOpen={themeStudioOpen}
+          onClose={() => setThemeStudioOpen(false)}
+        />
+
+        {/* ====================================================================== */}
+        {/* OFFICIAL ROLE-BASED GRAPHICAL PDF MANUALS MODAL */}
+        {/* ====================================================================== */}
+        <ManualDownloadsModal
+          isOpen={manualsModalOpen}
+          onClose={() => setManualsModalOpen(false)}
+        />
 
       </main>
 
