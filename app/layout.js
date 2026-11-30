@@ -7,7 +7,18 @@ import { supabase } from '@/lib/supabaseClient';
 import './globals.css';
 import InspectProtection from '@/components/InspectProtection';
 import { resolveUserRole, getUserProfile, saveUserProfile, performCompleteLogout } from '@/lib/accessControl';
-import { ShieldCheck, Sparkles, Building2, Lock, AlertCircle, ArrowRight, User, Phone, Briefcase, GraduationCap } from 'lucide-react';
+import { 
+  authenticateFallbackUser, 
+  registerFallbackUser, 
+  authenticateAdminFallback, 
+  parseUserIdentifier, 
+  getFallbackAuthSession,
+  ALLOWED_INSTITUTE_DOMAINS 
+} from '@/lib/authFallback';
+import { 
+  ShieldCheck, Sparkles, Building2, Lock, AlertCircle, ArrowRight, User, Phone, 
+  Briefcase, GraduationCap, LogIn, UserPlus, Shield, CheckCircle2, Key, ChevronDown, ChevronUp
+} from 'lucide-react';
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -55,6 +66,18 @@ export default function RootLayout({ children }) {
   const [directEmail, setDirectEmail] = useState('');
   const [showConfigHelper, setShowConfigHelper] = useState(false);
 
+  // Fallback Media Hub Authentication Form State
+  const [authMode, setAuthMode] = useState('user'); // 'user' | 'admin'
+  const [userAction, setUserAction] = useState('login'); // 'login' | 'register'
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [adminId, setAdminId] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSsoSection, setShowSsoSection] = useState(false);
+
   useEffect(() => {
     // 1. Capture OAuth Error parameters returned in URL search or hash
     if (typeof window !== 'undefined') {
@@ -89,8 +112,23 @@ export default function RootLayout({ children }) {
       validateUserSession(session);
     });
 
+    const handleAuthEvent = (e) => {
+      if (e.detail?.userEmail) {
+        setUserEmail(e.detail.userEmail);
+        setUserRole(e.detail.userRole || resolveUserRole(e.detail.userEmail));
+        setSession({ user: { email: e.detail.userEmail } });
+        setLoading(false);
+      } else {
+        setUserEmail('');
+        setUserRole(null);
+        setSession(null);
+      }
+    };
+    window.addEventListener('vdt-auth-change', handleAuthEvent);
+
     return () => {
       subscription.unsubscribe();
+      window.removeEventListener('vdt-auth-change', handleAuthEvent);
       clearIdleTimer();
     };
   }, []);
@@ -131,13 +169,24 @@ export default function RootLayout({ children }) {
   const checkAuth = async () => {
     setLoading(true);
     try {
-      // Check session storage first for quick session reload
+      // Check fallback and session storage first for quick session reload
       if (typeof window !== 'undefined') {
+        const fallbackSession = getFallbackAuthSession();
+        if (fallbackSession && fallbackSession.email) {
+          const role = fallbackSession.role || resolveUserRole(fallbackSession.email);
+          setUserRole(role);
+          setUserEmail(fallbackSession.email);
+          setSession({ user: { email: fallbackSession.email } });
+          setLoading(false);
+          return;
+        }
+
         const cachedRole = window.sessionStorage.getItem('userRole') || window.localStorage.getItem('userRole');
         const cachedEmail = window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail');
         if (cachedRole && cachedEmail) {
           setUserRole(cachedRole);
           setUserEmail(cachedEmail);
+          setSession({ user: { email: cachedEmail } });
           setLoading(false);
           return;
         }
@@ -268,6 +317,98 @@ export default function RootLayout({ children }) {
     }
   };
 
+  // Fallback Authentication Actions (Media Hub Architecture)
+  const handleFallbackUserLogin = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+
+    if (!identifier.trim() || !password.trim()) {
+      setAuthError('Please enter both your Username/Email and Password.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = authenticateFallbackUser(identifier, password);
+
+    if (result.success && result.user) {
+      setAuthSuccess(`Welcome back, ${result.user.fullName || result.user.name}! Logging you in...`);
+      setTimeout(() => {
+        setUserRole(result.user.role || resolveUserRole(result.user.email));
+        setUserEmail(result.user.email);
+        setSession({ user: { email: result.user.email } });
+        setIsSubmitting(false);
+      }, 500);
+    } else {
+      setIsSubmitting(false);
+      setAuthError(result.error || 'Authentication failed. Please verify credentials or register.');
+    }
+  };
+
+  const handleFallbackUserRegister = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+
+    if (!identifier.trim() || !password.trim()) {
+      setAuthError('Please provide a Username and choose a Password.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setAuthError('Passwords do not match. Please verify both password fields.');
+      return;
+    }
+
+    if (password.length < 4) {
+      setAuthError('Password must be at least 4 characters long.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = registerFallbackUser(identifier, password);
+
+    if (result.success && result.user) {
+      setAuthSuccess(`Account created for ${result.user.fullName}! Entering portal...`);
+      setTimeout(() => {
+        setUserRole(result.user.role || resolveUserRole(result.user.email));
+        setUserEmail(result.user.email);
+        setSession({ user: { email: result.user.email } });
+        setIsSubmitting(false);
+      }, 500);
+    } else {
+      setIsSubmitting(false);
+      setAuthError(result.error || 'Registration failed. Please try again.');
+    }
+  };
+
+  const handleFallbackAdminLogin = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+
+    if (!adminId.trim() || !adminPassword.trim()) {
+      setAuthError('Please enter both Admin Identifier and Password.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = authenticateAdminFallback(adminId, adminPassword);
+
+    if (result.success && result.user) {
+      setAuthSuccess('Admin credentials verified. Unlocking Administrator Portal...');
+      setTimeout(() => {
+        setUserRole('admin');
+        setUserEmail(result.user.email);
+        setSession({ user: { email: result.user.email } });
+        setIsSubmitting(false);
+      }, 500);
+    } else {
+      setIsSubmitting(false);
+      setAuthError(result.error || 'Invalid Admin credentials. Access denied.');
+    }
+  };
+
   const handleSaveProfileOnboarding = (e) => {
     e.preventDefault();
     if (!profileName.trim() || !profileContact.trim()) {
@@ -338,61 +479,369 @@ export default function RootLayout({ children }) {
           <div className="absolute top-[-25%] left-[-15%] w-[650px] h-[650px] bg-gradient-to-br from-orange-600/30 via-amber-500/20 to-transparent rounded-full blur-[150px] pointer-events-none animate-pulse"></div>
           <div className="absolute bottom-[-25%] right-[-15%] w-[650px] h-[650px] bg-gradient-to-tl from-indigo-600/30 via-purple-600/20 to-transparent rounded-full blur-[160px] pointer-events-none"></div>
 
-          <div className="w-full max-w-[480px] bg-[#10121b]/95 backdrop-blur-3xl border border-white/15 rounded-[36px] shadow-[0_30px_90px_rgba(0,0,0,0.9)] p-7 sm:p-10 relative z-10 animate-fade-in-up">
+          <div className="w-full max-w-[500px] bg-[#10121b]/95 backdrop-blur-3xl border border-white/15 rounded-[36px] shadow-[0_30px_90px_rgba(0,0,0,0.9)] p-6 sm:p-9 relative z-10 animate-fade-in-up card-3d-elevated">
             
             {/* Trust Emblem Badge */}
-            <div className="flex justify-center mb-6">
-              <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/[0.06] border border-amber-500/30 shadow-inner backdrop-blur-md animate-float">
+            <div className="flex justify-center mb-5">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/[0.06] border border-amber-500/30 shadow-inner backdrop-blur-md animate-float">
                 <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-400 animate-ping"></div>
-                <span className="text-[11px] font-black tracking-[0.2em] text-orange-400 uppercase">
+                <span className="text-[10px] font-black tracking-[0.2em] text-orange-400 uppercase">
                   Vidyalankar Dnyanpeeth Trust
                 </span>
               </div>
             </div>
 
-            {/* Portal Title & Short Animated Narrative */}
-            <div className="text-center space-y-3 mb-8">
+            {/* Portal Title & Narrative */}
+            <div className="text-center space-y-2 mb-6">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase leading-tight bg-gradient-to-r from-white via-amber-100 to-orange-200 bg-clip-text text-transparent">
                 Spatial Requisition Portal
               </h1>
-              <p className="text-stone-300 text-xs font-medium leading-relaxed max-w-sm mx-auto">
-                Official centralized campus portal for auditorium, seminar hall, and classroom requisitions. Authenticate with your institutional account to access real-time scheduling, department moderation, and live event broadcasting.
+              <p className="text-stone-300 text-[11px] font-medium leading-relaxed max-w-sm mx-auto">
+                Official centralized campus portal for venue requisitions and moderation. Powered by BITS.
               </p>
             </div>
 
+            {/* Top Switcher: User vs Admin */}
+            <div className="flex items-center justify-between p-1 bg-white/[0.06] border border-white/10 rounded-2xl mb-5 backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => { setAuthMode('user'); setAuthError(''); setAuthSuccess(''); }}
+                className={`flex-1 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                  authMode === 'user' 
+                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg scale-[1.02]' 
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <User size={14} /> User Portal
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setAuthMode('admin'); setAuthError(''); setAuthSuccess(''); }}
+                className={`flex-1 py-2.5 text-xs font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                  authMode === 'admin' 
+                    ? 'bg-gradient-to-r from-stone-800 to-stone-900 text-amber-300 border border-amber-500/30 shadow-lg scale-[1.02]' 
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Shield size={14} /> Admin Access
+              </button>
+            </div>
+
+            {/* Headings */}
+            <div className="mb-4 text-left">
+              <h2 className="text-sm font-black text-white uppercase tracking-tight">
+                {authMode === 'admin' 
+                  ? 'Administrator Access Portal' 
+                  : userAction === 'login' 
+                    ? 'Sign In to Venue Portal' 
+                    : 'Register Institutional Account'}
+              </h2>
+              <p className="text-[11px] font-medium text-stone-400 mt-0.5">
+                {authMode === 'admin'
+                  ? 'Authorized Venue & Media Lab Administrators'
+                  : userAction === 'login'
+                    ? 'Enter your institutional username/email and password to proceed'
+                    : 'Set up temporary credentials once for instant offline-resilient access'}
+              </p>
+            </div>
+
+            {/* Error & Success Feedback Banners */}
             {authError && (
-              <div className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-medium flex items-start gap-2.5 leading-relaxed animate-fade-in">
-                <AlertCircle size={18} className="shrink-0 text-red-400 mt-0.5" />
+              <div 
+                role="alert" 
+                aria-live="assertive" 
+                className="mb-4 p-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs font-medium flex items-start gap-2.5 leading-relaxed animate-fade-in text-left"
+              >
+                <AlertCircle size={17} className="shrink-0 text-red-400 mt-0.5" />
                 <div className="flex-1">
-                  <p className="font-bold text-red-300">Sign In Notice</p>
-                  <p className="text-[11px] mt-0.5 text-stone-200">{authError}</p>
+                  <span className="font-bold text-red-300 block mb-0.5">Authentication Notice</span>
+                  <p className="text-[11px] text-stone-200">{authError}</p>
                 </div>
               </div>
             )}
 
-            {/* Clean Microsoft 365 Azure SSO Action */}
-            <div className="space-y-5">
-              <button 
-                type="button" 
-                onClick={handleMicrosoftLogin} 
-                className="w-full py-4 px-6 rounded-2xl font-black text-xs uppercase tracking-widest text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600 transition-all duration-300 shadow-[0_12px_40px_rgba(37,99,235,0.45)] border border-blue-400/40 flex items-center justify-center gap-3 active:scale-[0.98] group cursor-pointer"
+            {authSuccess && (
+              <div 
+                role="alert" 
+                className="mb-4 p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-semibold flex items-start gap-2.5 animate-fade-in text-left"
               >
-                <svg className="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform duration-300" viewBox="0 0 23 23">
-                  <path fill="#f35325" d="M1 1h10v10H1z"/>
-                  <path fill="#81bc06" d="M12 1h10v10H12z"/>
-                  <path fill="#05a6f0" d="M1 12h10v10H1z"/>
-                  <path fill="#ffba08" d="M12 12h10v10H12z"/>
-                </svg>
-                <span>Sign in with Microsoft 365</span>
+                <CheckCircle2 size={17} className="shrink-0 text-emerald-400 mt-0.5" />
+                <div className="flex-1 font-bold">
+                  {authSuccess}
+                </div>
+              </div>
+            )}
+
+            {/* Mode 1: ADMIN ACCESS FORM */}
+            {authMode === 'admin' ? (
+              <form onSubmit={handleFallbackAdminLogin} className="space-y-3.5 text-left">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                    Admin Identifier
+                  </label>
+                  <div className="relative">
+                    <Shield className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adminId}
+                      onChange={(e) => setAdminId(e.target.value)}
+                      placeholder="e.g. VSIT MEDIA ADMIN or sujal.bhosle1@vsit.edu.in"
+                      required
+                      autoComplete="username"
+                      className="w-full pl-10 pr-4 py-3 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-amber-400 transition auth-input-3d"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                    Admin Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Enter Admin Password"
+                      required
+                      autoComplete="current-password"
+                      className="w-full pl-10 pr-4 py-3 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-amber-400 transition auth-input-3d"
+                    />
+                  </div>
+                  <p className="text-[10px] text-stone-500 mt-1 font-medium">Compatible with Media Hub admin credentials</p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full mt-2 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-95 shadow-xl disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmitting ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <ShieldCheck size={16} /> Enter Admin Dashboard
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              /* Mode 2: USER ACCESS (LOGIN / REGISTER) */
+              <div>
+                <div className="flex border-b border-white/10 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => { setUserAction('login'); setAuthError(''); }}
+                    className={`flex-1 pb-2.5 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      userAction === 'login'
+                        ? 'border-b-2 border-orange-500 text-orange-400 font-black'
+                        : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    <LogIn size={13} /> Existing User Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setUserAction('register'); setAuthError(''); }}
+                    className={`flex-1 pb-2.5 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      userAction === 'register'
+                        ? 'border-b-2 border-orange-500 text-orange-400 font-black'
+                        : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    <UserPlus size={13} /> New User Register
+                  </button>
+                </div>
+
+                {userAction === 'login' ? (
+                  <form onSubmit={handleFallbackUserLogin} className="space-y-3.5 text-left">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                        Username or Email
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          placeholder="e.g. firstname.lastname or email"
+                          required
+                          autoComplete="username"
+                          className="w-full pl-10 pr-4 py-3 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-orange-500 transition auth-input-3d"
+                        />
+                      </div>
+                      <p className="text-[10px] text-stone-500 mt-1 font-medium">Format: firstname.lastname or official institutional email</p>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                        Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Enter your password"
+                          required
+                          autoComplete="current-password"
+                          className="w-full pl-10 pr-4 py-3 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-orange-500 transition auth-input-3d"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full mt-2 py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-95 shadow-xl disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmitting ? (
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          Sign In & Enter Portal <ArrowRight size={15} />
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleFallbackUserRegister} className="space-y-3 text-left">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                        Choose Username (firstname.lastname)
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={identifier}
+                          onChange={(e) => setIdentifier(e.target.value)}
+                          placeholder="e.g. rahul.sharma"
+                          required
+                          className="w-full pl-10 pr-4 py-2.5 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-orange-500 transition auth-input-3d"
+                        />
+                      </div>
+                      {identifier.trim() && (
+                        <p className="text-[10px] text-amber-400 mt-1 font-bold">
+                          Account: {parseUserIdentifier(identifier).fullName} ({parseUserIdentifier(identifier).email})
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                        Create Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Choose password (min 4 chars)"
+                          required
+                          className="w-full pl-10 pr-4 py-2.5 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-orange-500 transition auth-input-3d"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-1">
+                        Confirm Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Re-type password"
+                          required
+                          className="w-full pl-10 pr-4 py-2.5 bg-[#181a26] border border-white/10 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-orange-500 transition auth-input-3d"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full mt-2 py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all active:scale-95 shadow-xl disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmitting ? (
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <UserPlus size={15} /> Register & Sign In Directly
+                        </>
+                      )}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* Collapsible Single Sign-On Option (Microsoft Azure) */}
+            <div className="mt-4 pt-3 border-t border-white/10 text-left">
+              <button
+                type="button"
+                onClick={() => setShowSsoSection(prev => !prev)}
+                className="w-full flex items-center justify-between text-[11px] font-bold text-stone-400 hover:text-stone-200 transition py-1 cursor-pointer"
+              >
+                <span>Or use Microsoft 365 Azure SSO</span>
+                {showSsoSection ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
 
-              {/* Branding Footer */}
-              <div className="pt-4 border-t border-white/10 text-center">
-                <p className="text-[11px] text-stone-400 font-semibold">
-                  Made by <strong className="text-amber-400 font-bold">Vidyalankar School of Information Technology</strong> for <strong className="text-white font-bold">Vidyalankar Dnyanpeeth Trust</strong>
-                </p>
+              {showSsoSection && (
+                <div className="mt-3 animate-fade-in">
+                  <button 
+                    type="button" 
+                    onClick={handleMicrosoftLogin} 
+                    className="w-full py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 transition-all flex items-center justify-center gap-2.5 shadow-md border border-blue-400/30 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 23 23">
+                      <path fill="#f35325" d="M1 1h10v10H1z"/>
+                      <path fill="#81bc06" d="M12 1h10v10H12z"/>
+                      <path fill="#05a6f0" d="M1 12h10v10H1z"/>
+                      <path fill="#ffba08" d="M12 12h10v10H12z"/>
+                    </svg>
+                    <span>Sign in with Microsoft 365</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Authorized College Domains */}
+            <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5 text-center">
+              <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">Authorized College Domains</p>
+              <div className="flex flex-wrap justify-center gap-1">
+                {ALLOWED_INSTITUTE_DOMAINS.map(d => (
+                  <span key={d} className="px-2 py-0.5 bg-white/5 text-[9px] font-bold text-stone-300 rounded-md border border-white/10">
+                    @{d}
+                  </span>
+                ))}
               </div>
             </div>
+
+            {/* Privacy Notice */}
+            <p className="text-[10px] text-stone-500 mt-3 text-center leading-tight">
+              By authenticating, you agree to the Vidyalankar IT acceptable usage guidelines. Local credentials remain sandboxed on your device.
+            </p>
+
+            {/* Footer Branding */}
+            <div className="mt-3 pt-3 border-t border-white/10 text-center space-y-1">
+              <div className="flex items-center justify-center gap-1.5 text-stone-400">
+                <ShieldCheck size={13} className="text-emerald-400" />
+                <span className="text-[9px] font-black uppercase tracking-wider">Independent Isolated Auth Active</span>
+              </div>
+              <p className="text-[10px] text-stone-400 font-semibold">
+                An initiative by <strong className="text-amber-400 font-bold">VSIT</strong> | Powered by <strong className="text-white font-bold">BITS</strong>
+              </p>
+            </div>
+
           </div>
 
         </body>

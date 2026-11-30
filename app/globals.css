@@ -230,3 +230,38 @@ button, input, select, textarea, a {
 .mobile-scroll-x::-webkit-scrollbar {
   display: none;
 }
+
+/* 3D Aesthetics & Perspective Utilities */
+.perspective-container {
+  perspective: 1200px;
+}
+
+.card-3d-elevated {
+  transform-style: preserve-3d;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s ease;
+  box-shadow: 
+    0 20px 50px -10px rgba(0, 0, 0, 0.8),
+    0 0 30px 2px rgba(249, 115, 22, 0.15),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.card-3d-elevated:hover {
+  transform: translateY(-4px) rotateX(1.5deg);
+  box-shadow: 
+    0 30px 60px -12px rgba(0, 0, 0, 0.9),
+    0 0 45px 5px rgba(249, 115, 22, 0.25),
+    inset 0 1px 2px 0 rgba(255, 255, 255, 0.3);
+}
+
+.auth-input-3d {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+.auth-input-3d:focus {
+  transform: translateY(-1px);
+  box-shadow: 
+    inset 0 2px 4px rgba(0, 0, 0, 0.2),
+    0 0 0 2px rgba(249, 115, 22, 0.4),
+    0 8px 16px -4px rgba(249, 115, 22, 0.2);
+}
