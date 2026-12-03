@@ -33,7 +33,7 @@ const drawHeader = (doc, title, subtitle, badgeText = 'OFFICIAL MANUAL', primary
 };
 
 // Helper function to draw footer
-const drawFooter = (doc, pageNum, totalPages, companyName = 'G-vertex / BITS Engineering') => {
+const drawFooter = (doc, pageNum, totalPages, companyName = 'Vidyalankar School of Information Technology (VSIT)') => {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 

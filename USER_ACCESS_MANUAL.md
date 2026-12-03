@@ -2,7 +2,7 @@
 ## User Access & Role-Based Operational Manual
 
 > **Published for**: Vidyalankar Dnyanpeeth Trust (VDT) & Partner Institutes (VSIT, VIT, VPT, VSB, VCP, VIIE).  
-> **Developed by**: G-vertex / BITS Engineering Group.
+> **Developed by**: Vidyalankar School of Information Technology (VSIT).
 
 ---
 

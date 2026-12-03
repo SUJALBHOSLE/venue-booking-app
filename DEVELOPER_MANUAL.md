@@ -2,7 +2,7 @@
 ## Technical Developer Manual (Production Architecture & Engineering Guide)
 
 > **Target Platform**: Next.js (App Router), React 19, JavaScript (ES6+), Supabase PostgreSQL, Tailwind CSS + 3D Variable Theme Engine.  
-> **Developed by**: G-vertex / BITS Engineering Team.  
+> **Developed by**: Vidyalankar School of Information Technology (VSIT) Engineering Team.  
 > **Environment**: Production Grade & Zero PII Leakage Compliant.
 
 ---

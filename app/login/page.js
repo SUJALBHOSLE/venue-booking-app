@@ -530,8 +530,8 @@ export default function LoginPage() {
           <ShieldCheck size={14} className="text-emerald-400"/> 
           <span className="text-[9px] font-black uppercase tracking-wider">Independent Isolated Auth Active</span>
         </div>
-        <p className="text-stone-400 text-[10px] uppercase tracking-[0.25em] font-black">
-          An initiative by <strong className="text-amber-400">VSIT</strong> | Powered by <strong className="text-white">BITS</strong>
+        <p className="text-stone-400 text-[10px] uppercase tracking-[0.2em] font-black">
+          Made by <strong className="text-amber-400">VSIT</strong> for <strong className="text-white">Vidyalankar Dnyanpeeth Trust</strong>
         </p>
       </footer>
       

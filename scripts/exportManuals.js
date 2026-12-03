@@ -50,7 +50,7 @@ function addFooter(doc) {
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100, 116, 139);
-  doc.text("Developed by G-vertex / BITS Engineering Group • Official Operations Guide", 14, pageHeight - 7);
+  doc.text("Developed by Vidyalankar School of Information Technology (VSIT) • Official Operations Guide", 14, pageHeight - 7);
   doc.text("Page 1 of 1", pageWidth - 14, pageHeight - 7, { align: 'right' });
 }
 

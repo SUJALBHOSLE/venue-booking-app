@@ -497,7 +497,7 @@ export default function RootLayout({ children }) {
                 Spatial Requisition Portal
               </h1>
               <p className="text-stone-300 text-[11px] font-medium leading-relaxed max-w-sm mx-auto">
-                Official centralized campus portal for venue requisitions and moderation. Powered by BITS.
+                Official centralized campus portal for venue requisitions, department moderation, and event operations.
               </p>
             </div>
 
@@ -838,7 +838,7 @@ export default function RootLayout({ children }) {
                 <span className="text-[9px] font-black uppercase tracking-wider">Independent Isolated Auth Active</span>
               </div>
               <p className="text-[10px] text-stone-400 font-semibold">
-                An initiative by <strong className="text-amber-400 font-bold">VSIT</strong> | Powered by <strong className="text-white font-bold">BITS</strong>
+                Made by <strong className="text-amber-400 font-bold">Vidyalankar School of Information Technology</strong> for <strong className="text-white font-bold">Vidyalankar Dnyanpeeth Trust</strong>
               </p>
             </div>
 
