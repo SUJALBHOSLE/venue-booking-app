@@ -168,7 +168,7 @@ export const generateMasterAdminManualPDF = (returnBlob = false) => {
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(146, 64, 14);
-  doc.text("As a Master Admin (sujal.bhosle1@vsit.edu.in, asif.rampurawala@vsit.edu.in), you hold root privileges to\ndelegate admin rights, manage system-wide themes with 10s rollback protection, and override any booking.", 18, 46.5);
+  doc.text("As a Master Admin, you hold root privileges to delegate admin rights, manage system-wide\nthemes with 10s rollback protection, and override any booking.", 18, 46.5);
 
   // Section 2: Step-by-Step Workflow
   autoTable(doc, {

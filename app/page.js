@@ -29,6 +29,7 @@ import {
   updateDepartmentTaskStatus, getNextGatePassNumber, ROLE_OPTIONS, normalizeAccessEmail,
   syncUserRolesFromSupabase
 } from '@/lib/accessControl';
+import { getFallbackAuthSession, fetchServerAuthSession } from '@/lib/authFallback';
 import { getSavedThemePalette, applyThemePaletteToDOM } from '@/lib/themeManager';
 import {
   normalizeBookingRecord,
@@ -44,23 +45,23 @@ const TIME_SLOTS = ["07:00 AM", "07:30 AM", "08:00 AM", "08:30 AM", "09:00 AM", 
 
 const INSTITUTES = ["VDT", "VSIT", "VIT", "VPT", "VSB", "VCP", "VIIE"];
 
-// Default Campus Venues Database with Seating Capacities, Location Images & Installed Tech
+// Baseline Campus Venues Registry (dynamically merged with Supabase `venues` & Admin Venue Manager)
 const INITIAL_VENUES_DATABASE = [
-  { id: "v1", name: "Auditorium", capacity: 264, status: "Available", location: "Central Campus (Building A Ground Floor)", tech: ["Laser Projector", "Line Array Sound", "Stage Focus Lights", "LED Backdrop Wall", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&auto=format&fit=crop&q=80" },
-  { id: "v2", name: "M101", capacity: 102, status: "Available", location: "M Block 1st Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80" },
-  { id: "v3", name: "M413", capacity: 110, status: "Available", location: "M Block 4th Floor", tech: ["HD Projector", "Smart Audio", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=800&auto=format&fit=crop&q=80" },
-  { id: "v4", name: "M501", capacity: 95, status: "Available", location: "M Block 5th Floor", tech: ["Laser Projector", "Podium Mic", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1562774053-701939374585?w=800&auto=format&fit=crop&q=80" },
-  { id: "v5", name: "B105", capacity: 77, status: "Available", location: "B Block 1st Floor", tech: ["HD Projector", "Whiteboard", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?w=800&auto=format&fit=crop&q=80" },
-  { id: "v6", name: "D305", capacity: 72, status: "Available", location: "D Block 3rd Floor", tech: ["HD Projector", "Mic System", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=800&auto=format&fit=crop&q=80" },
-  { id: "v7", name: "Y001", capacity: 63, status: "Available", location: "Y Block Ground Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard"], imageUrl: "https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=800&auto=format&fit=crop&q=80" },
-  { id: "v8", name: "A302", capacity: 30, status: "Available", location: "A Block 3rd Floor", tech: ["HD Projector", "Smart Board", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1577495508048-b635879837f1?w=800&auto=format&fit=crop&q=80" },
-  { id: "v9", name: "Board Room (7th Floor)", capacity: 25, status: "Available", location: "Main Building 7th Floor", tech: ["Dual TV Displays", "Executive Conference Mic System", "Video Conferencing", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1517502884422-41eaead166d4?w=800&auto=format&fit=crop&q=80" },
-  { id: "v10", name: "6th Floor Activity Area", capacity: 200, status: "Available", location: "Main Building 6th Floor", tech: ["PA System", "Mobile Projectors", "Flexible Stage Deck"], imageUrl: "https://images.unsplash.com/photo-1511578314322-379afb476865?w=800&auto=format&fit=crop&q=80" },
-  { id: "v11", name: "Y Block Seminar Hall", capacity: 150, status: "Available", location: "Y Block 2nd Floor", tech: ["HD Projector", "Wireless Mics", "Stage Lights", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800&auto=format&fit=crop&q=80" },
-  { id: "v12", name: "VP Seminar Hall", capacity: 180, status: "Available", location: "VP Building 1st Floor", tech: ["Laser Projector", "Dolby Audio", "Stage Lighting", "Air Conditioned"], imageUrl: "https://images.unsplash.com/photo-1475721027785-f74eccf877e2?w=800&auto=format&fit=crop&q=80" },
-  { id: "v13", name: "VIT Amphitheatre", capacity: 500, status: "Available", location: "Campus Central Amphitheatre", tech: ["Open Air Acoustic Setup", "High Power Focus Lights", "Mobile PA System"], imageUrl: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&auto=format&fit=crop&q=80" },
-  { id: "v14", name: "Playground 1", capacity: 1000, status: "Available", location: "Sports Complex Main Ground", tech: ["Full Sports Ground", "High Power Generator Hookups", "Flood Lights"], imageUrl: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800&auto=format&fit=crop&q=80" },
-  { id: "v15", name: "Playground 2", capacity: 800, status: "Available", location: "Sports Complex Secondary Ground", tech: ["Secondary Sports Ground", "Flood Lights"], imageUrl: "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=800&auto=format&fit=crop&q=80" }
+  { id: "v1", name: "Auditorium", capacity: 264, status: "Available", location: "Central Campus (Building A Ground Floor)", tech: ["Laser Projector", "Line Array Sound", "Stage Focus Lights", "LED Backdrop Wall", "Air Conditioned"] },
+  { id: "v2", name: "M101", capacity: 102, status: "Available", location: "M Block 1st Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard", "Air Conditioned"] },
+  { id: "v3", name: "M413", capacity: 110, status: "Available", location: "M Block 4th Floor", tech: ["HD Projector", "Smart Audio", "Air Conditioned"] },
+  { id: "v4", name: "M501", capacity: 95, status: "Available", location: "M Block 5th Floor", tech: ["Laser Projector", "Podium Mic", "Air Conditioned"] },
+  { id: "v5", name: "B105", capacity: 77, status: "Available", location: "B Block 1st Floor", tech: ["HD Projector", "Whiteboard", "Air Conditioned"] },
+  { id: "v6", name: "D305", capacity: 72, status: "Available", location: "D Block 3rd Floor", tech: ["HD Projector", "Mic System", "Air Conditioned"] },
+  { id: "v7", name: "Y001", capacity: 63, status: "Available", location: "Y Block Ground Floor", tech: ["HD Projector", "Smart Audio", "Whiteboard"] },
+  { id: "v8", name: "A302", capacity: 30, status: "Available", location: "A Block 3rd Floor", tech: ["HD Projector", "Smart Board", "Air Conditioned"] },
+  { id: "v9", name: "Board Room (7th Floor)", capacity: 25, status: "Available", location: "Main Building 7th Floor", tech: ["Dual TV Displays", "Executive Conference Mic System", "Video Conferencing", "Air Conditioned"] },
+  { id: "v10", name: "6th Floor Activity Area", capacity: 200, status: "Available", location: "Main Building 6th Floor", tech: ["PA System", "Mobile Projectors", "Flexible Stage Deck"] },
+  { id: "v11", name: "Y Block Seminar Hall", capacity: 150, status: "Available", location: "Y Block 2nd Floor", tech: ["HD Projector", "Wireless Mics", "Stage Lights", "Air Conditioned"] },
+  { id: "v12", name: "VP Seminar Hall", capacity: 180, status: "Available", location: "VP Building 1st Floor", tech: ["Laser Projector", "Dolby Audio", "Stage Lighting", "Air Conditioned"] },
+  { id: "v13", name: "VIT Amphitheatre", capacity: 500, status: "Available", location: "Campus Central Amphitheatre", tech: ["Open Air Acoustic Setup", "High Power Focus Lights", "Mobile PA System"] },
+  { id: "v14", name: "Playground 1", capacity: 1000, status: "Available", location: "Sports Complex Main Ground", tech: ["Full Sports Ground", "High Power Generator Hookups", "Flood Lights"] },
+  { id: "v15", name: "Playground 2", capacity: 800, status: "Available", location: "Sports Complex Secondary Ground", tech: ["Secondary Sports Ground", "Flood Lights"] }
 ];
 
 const REQUIREMENTS = [
@@ -137,8 +138,6 @@ const INITIAL_REQUIREMENTS_CATALOG = [
   }
 ];
 
-const INITIAL_PRODUCTION_BOOKINGS = [];
-
 export default function RequisitionPortal() {
   const [activeTab, setActiveTab] = useState('landing-calendar'); // 'landing-calendar', 'book', 'requirements', 'analytics', 'chatbot', 'moderator', 'admin', 'my-bookings'
   const [userRole, setUserRole] = useState('faculty'); // 'faculty', 'moderator', 'admin'
@@ -149,11 +148,11 @@ export default function RequisitionPortal() {
   const [newUserNameInput, setNewUserNameInput] = useState('');
   const [newUserRoleInput, setNewUserRoleInput] = useState('moderator');
 
-  const [bookings, setBookings] = useState(INITIAL_PRODUCTION_BOOKINGS);
+  const [bookings, setBookings] = useState([]);
   const [venues, setVenues] = useState(INITIAL_VENUES_DATABASE);
   const [selectedVenues, setSelectedVenues] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [userSessionId, setUserSessionId] = useState('demo-user');
+  const [userSessionId, setUserSessionId] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [selectedEventModal, setSelectedEventModal] = useState(null);
   const [editingBooking, setEditingBooking] = useState(null);
@@ -253,7 +252,7 @@ export default function RequisitionPortal() {
   const classroomLabInputRef = useRef(null);
 
   const { register, handleSubmit, watch, setValue, reset } = useForm({
-    defaultValues: { durationType: 'single', institute: 'VSIT', coordinatorName: 'Dr. Faculty Member' }
+    defaultValues: { durationType: 'single', institute: 'VSIT', coordinatorName: '' }
   });
 
   const durationType = watch("durationType");
@@ -290,21 +289,28 @@ export default function RequisitionPortal() {
     };
     window.addEventListener('vdt-profiles-updated', handleProfilesUpdate);
 
-    const syncUserAuthSession = async (liveSession) => {
-      let email = liveSession?.user?.email?.trim()?.toLowerCase() || '';
-      if (!email && typeof window !== 'undefined') {
+    const syncUserAuthSession = async () => {
+      let email = '';
+      let displayName = '';
+      const localSess = getFallbackAuthSession();
+      if (localSess?.email) {
+        email = localSess.email.trim().toLowerCase();
+        displayName = localSess.name || '';
+      } else if (typeof window !== 'undefined') {
         email = (window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail') || '').trim().toLowerCase();
       }
       if (!email) {
-        try {
-          const { data } = await supabase.auth.getSession();
-          email = (data?.session?.user?.email || '').trim().toLowerCase();
-        } catch (e) {}
+        const srvUser = await fetchServerAuthSession();
+        if (srvUser?.email) {
+          email = srvUser.email.trim().toLowerCase();
+          displayName = srvUser.fullName || '';
+        }
       }
 
       if (email) {
         const role = resolveUserRole(email);
         setUserEmail(email);
+        setUserSessionId(email);
         setUserRole(role);
         if (typeof window !== 'undefined') {
           window.sessionStorage.setItem('userEmail', email);
@@ -319,6 +325,8 @@ export default function RequisitionPortal() {
         if (myProfile) {
           if (myProfile.name) setValue('coordinatorName', myProfile.name);
           if (myProfile.institute) setValue('institute', myProfile.institute);
+        } else if (displayName) {
+          setValue('coordinatorName', displayName);
         }
 
         // Trigger staff department onboarding for backend staff on first sign-in
@@ -329,6 +337,7 @@ export default function RequisitionPortal() {
         }
       } else {
         setUserEmail('');
+        setUserSessionId('');
         setUserRole('faculty');
       }
     };
@@ -336,21 +345,19 @@ export default function RequisitionPortal() {
     syncUserAuthSession();
     syncUserRolesFromSupabase();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncUserAuthSession(session);
-    });
-
     const handleCustomAuth = (e) => {
       if (e.detail?.userEmail) {
         const email = e.detail.userEmail.trim().toLowerCase();
         const role = resolveUserRole(email);
         setUserEmail(email);
+        setUserSessionId(email);
         setUserRole(role);
       }
     };
     window.addEventListener('vdt-auth-change', handleCustomAuth);
 
     fetchBookingsFromDatabase();
+    fetchVenuesFromDatabase();
 
     // Load custom persisted venues from localStorage
     try {
@@ -413,7 +420,6 @@ export default function RequisitionPortal() {
     window.addEventListener('vdt-booking-sync', handleLocalSync);
 
     return () => {
-      subscription.unsubscribe();
       window.removeEventListener('vdt-auth-change', handleCustomAuth);
       window.removeEventListener('vdt-tasks-updated', handleTasksUpdate);
       window.removeEventListener('vdt-roles-updated', handleRolesUpdate);
@@ -508,6 +514,50 @@ export default function RequisitionPortal() {
     reader.readAsDataURL(file);
   };
 
+  const fetchVenuesFromDatabase = async () => {
+    let localVenues = [];
+    try {
+      const saved = localStorage.getItem('vdt_venues_db');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) localVenues = parsed;
+      }
+    } catch {}
+
+    const baseList = localVenues.length > 0 ? localVenues : INITIAL_VENUES_DATABASE;
+    try {
+      const { data, error } = await supabase.from('venues').select('*').order('id', { ascending: true });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const mergedMap = new Map();
+        baseList.forEach(v => mergedMap.set(v.name.trim().toLowerCase(), v));
+        data.forEach(row => {
+          const key = (row.name || '').trim().toLowerCase();
+          if (!key) return;
+          if (!mergedMap.has(key)) {
+            mergedMap.set(key, {
+              id: `sb-${row.id}`,
+              dbId: row.id,
+              name: row.name,
+              capacity: row.capacity || 100,
+              status: row.status || 'Available',
+              location: row.location || 'Campus Premises',
+              tech: Array.isArray(row.tech) ? row.tech : ['Projector', 'Audio System'],
+              imageUrl: row.image_url || ''
+            });
+          } else {
+            const existing = mergedMap.get(key);
+            mergedMap.set(key, { ...existing, dbId: row.id });
+          }
+        });
+        const merged = Array.from(mergedMap.values());
+        setVenues(merged);
+        saveVenues(merged);
+        return;
+      }
+    } catch {}
+    setVenues(baseList);
+  };
+
   const fetchBookingsFromDatabase = async () => {
     setLoading(true);
     const localSaved = getUnifiedLocalBookings();
@@ -533,12 +583,12 @@ export default function RequisitionPortal() {
       } else if (localSaved.length > 0) {
         setBookings(localSaved);
       } else {
-        setBookings(INITIAL_PRODUCTION_BOOKINGS);
+        setBookings([]);
       }
     } catch (err) {
       console.warn("Using local bookings storage fallback:", err);
       if (localSaved.length > 0) setBookings(localSaved);
-      else setBookings(INITIAL_PRODUCTION_BOOKINGS);
+      else setBookings([]);
     }
     setLoading(false);
   };
@@ -578,13 +628,13 @@ export default function RequisitionPortal() {
   };
 
   const getYouTubeThumbnail = (url) => {
-    if (!url) return 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&auto=format&fit=crop&q=80';
+    if (!url) return '/logo.png';
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
     const match = url.match(regExp);
     if (match && match[2] && match[2].length === 11) {
       return `https://img.youtube.com/vi/${match[2]}/hqdefault.jpg`;
     }
-    return 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&auto=format&fit=crop&q=80';
+    return '/logo.png';
   };
 
   const formatIST = (dateString, format = 'DD MMM YYYY, hh:mm A') => {
@@ -773,7 +823,7 @@ Your department moderator reviews the requisition first, then forwards it to the
     alert(`✅ Successfully updated ${venueToUpdate.name}! New Seating Capacity: ${adminCapacityInput} seats | Status: ${adminStatusInput}.`);
   };
 
-  const handleCreateNewVenue = (e) => {
+  const handleCreateNewVenue = async (e) => {
     e.preventDefault();
     if (!adminNewVenueName.trim()) return alert("Please enter venue name or room/lab number.");
     
@@ -784,31 +834,37 @@ Your department moderator reviews the requisition first, then forwards it to the
       capacity: parseInt(adminNewVenueCapacity) || 60,
       location: adminNewVenueLocation.trim() || "Campus Building",
       status: "Available",
-      imageUrl: adminNewVenueImageUrl.trim() || "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800&auto=format&fit=crop&q=80",
+      imageUrl: adminNewVenueImageUrl.trim() || "",
       tech: adminNewVenueTechString.split(',').map(t => t.trim()).filter(Boolean)
     };
     
     const updated = [newVenue, ...venues];
     saveVenues(updated);
+    try {
+      await supabase.from('venues').insert({ name: newVenue.name });
+    } catch {}
     setAdminNewVenueName('');
     setAdminNewVenueLocation('');
     setAdminNewVenueImageUrl('');
     alert(`✅ Successfully added new venue: ${newVenue.name} (${newVenue.capacity} seats)!`);
   };
 
-  const handleDeleteVenue = (venueId, venueName) => {
+  const handleDeleteVenue = async (venueId, venueName) => {
     if (confirm(`Are you sure you want to remove "${venueName}" from the campus venue registry?`)) {
       const updated = venues.filter(v => v.id !== venueId);
       saveVenues(updated);
+      try {
+        await supabase.from('venues').delete().eq('name', venueName);
+      } catch {}
       alert(`🗑️ Removed ${venueName} from registry.`);
     }
   };
 
   const handlePruneDemoData = () => {
-    if (confirm("Are you sure you want to prune/truncate expired demo bookings? Active and upcoming approved requisitions will be preserved for real-time production.")) {
+    if (confirm("Are you sure you want to prune expired bookings? Active and upcoming requisitions will be preserved.")) {
       const cleaned = bookings.filter(b => moment(b.end_time || b.start_time).isAfter(moment().subtract(1, 'days')));
-      setBookings(cleaned);
-      alert("🧹 Successfully pruned expired mock data! The schedule is now clean for real-time production use.");
+      saveBookingsList(cleaned);
+      alert("🧹 Successfully pruned expired records! The schedule is now clean.");
     }
   };
 
@@ -1070,9 +1126,7 @@ Your department moderator reviews the requisition first, then forwards it to the
     saveBookingsList(updatedBookings);
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const authUserId = sessionData?.session?.user?.id || null;
-      const insertPayload = buildSupabaseBookingInsert(newBooking, authUserId);
+      const insertPayload = buildSupabaseBookingInsert(newBooking, null);
       const { data: insertedRows, error: insertErr } = await supabase
         .from('bookings')
         .insert(insertPayload)
@@ -1385,7 +1439,7 @@ Your department moderator reviews the requisition first, then forwards it to the
             </div>
           </div>
 
-          {/* User Role Switcher, Dark Mode Toggle & Azure OAuth Login */}
+          {/* User Role Badge, Dark Mode Toggle & Portal Account */}
           <div className="flex items-center gap-2 flex-wrap">
             <div className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${theme === 'light' ? 'bg-amber-100/90 border-amber-300 text-amber-950' : 'bg-stone-950/80 border-stone-800 text-stone-300'}`}>
               <span className={`text-[10px] uppercase tracking-wider ${theme === 'light' ? 'text-amber-900/60' : 'text-stone-500'}`}>Role:</span>
@@ -2091,8 +2145,11 @@ Your department moderator reviews the requisition first, then forwards it to the
                           )}
                         </div>
 
-                        <div className="text-[10px] text-stone-400 font-medium pl-6">
-                          <span>Tech: {v.tech.slice(0, 3).join(', ')}{v.tech.length > 3 ? '...' : ''}</span>
+                        <div className="text-[10px] text-stone-400 font-medium pl-6 space-y-0.5">
+                          {!v.imageUrl && v.location && (
+                            <span className="block text-stone-300 font-semibold">{v.location}</span>
+                          )}
+                          <span>Tech: {(v.tech || []).slice(0, 3).join(', ')}{(v.tech || []).length > 3 ? '...' : ''}</span>
                         </div>
 
                         {/* Status Badges */}
@@ -3428,7 +3485,7 @@ Your department moderator reviews the requisition first, then forwards it to the
                       type="url" 
                       value={adminImageUrlInput} 
                       onChange={(e) => setAdminImageUrlInput(e.target.value)} 
-                      placeholder="https://images.unsplash.com/..." 
+                      placeholder="https://example.edu/venue-photo.jpg" 
                       className={`w-full p-2.5 rounded-xl text-xs font-semibold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`} 
                     />
                   </div>

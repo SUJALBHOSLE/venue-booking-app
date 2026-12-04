@@ -19,20 +19,23 @@ CREATE TABLE IF NOT EXISTS public.auth_logs (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Registered Fallback Portal Users Table
+-- 2. Registered Portal Users Table (Salted Scrypt Password Hash, Never Plaintext)
 CREATE TABLE IF NOT EXISTS public.portal_users (
   email TEXT PRIMARY KEY,
   username TEXT NOT NULL,
+  password_hash TEXT,
   full_name TEXT,
   first_name TEXT,
   last_name TEXT,
   role TEXT DEFAULT 'faculty',
-  auth_method TEXT DEFAULT 'media_hub_fallback',
+  auth_method TEXT DEFAULT 'portal_auth',
   last_login_at TIMESTAMPTZ DEFAULT NOW(),
   login_count INTEGER DEFAULT 1,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.portal_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 
 -- 3. Enable RLS & Allow Portal Read/Write Policies for Auth Logs & Portal Users
 ALTER TABLE public.auth_logs ENABLE ROW LEVEL SECURITY;
@@ -127,3 +130,24 @@ CREATE POLICY "Allow portal update bookings"
   TO anon, authenticated
   USING (true)
   WITH CHECK (true);
+
+-- 5. Allow Venues Read/Write for Admin Venue Registry
+ALTER TABLE public.venues ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow portal read venues" ON public.venues;
+CREATE POLICY "Allow portal read venues"
+  ON public.venues FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow portal insert venues" ON public.venues;
+CREATE POLICY "Allow portal insert venues"
+  ON public.venues FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal delete venues" ON public.venues;
+CREATE POLICY "Allow portal delete venues"
+  ON public.venues FOR DELETE
+  TO anon, authenticated
+  USING (true);
