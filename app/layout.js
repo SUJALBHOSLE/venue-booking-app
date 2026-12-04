@@ -13,6 +13,7 @@ import {
   authenticateAdminFallback, 
   parseUserIdentifier, 
   getFallbackAuthSession,
+  recordAuthTrace,
   ALLOWED_INSTITUTE_DOMAINS 
 } from '@/lib/authFallback';
 import { 
@@ -215,6 +216,19 @@ export default function RootLayout({ children }) {
         if (typeof window !== 'undefined') {
           window.sessionStorage.setItem('userRole', role);
           window.sessionStorage.setItem('userEmail', email);
+          if (!window.sessionStorage.getItem('vdt_sso_traced_' + email)) {
+            window.sessionStorage.setItem('vdt_sso_traced_' + email, '1');
+            recordAuthTrace({
+              eventType: 'SSO_LOGIN',
+              username: email.split('@')[0],
+              email,
+              fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || email.split('@')[0],
+              role,
+              authMethod: 'microsoft_azure_sso',
+              status: 'success',
+              details: 'Authenticated via Microsoft 365 Azure SSO'
+            });
+          }
           window.dispatchEvent(new CustomEvent('vdt-auth-change', { detail: { userEmail: email, userRole: role } }));
         }
 

@@ -16,8 +16,19 @@ import { generateGatePass } from '@/utils/generatePDF';
 import { 
   getNextGatePassNumber, getDepartmentTasks, DEPARTMENTS, getUserRolesRegistry, 
   setUserRoleRights, removeUserRoleRights, resolveUserRole, getAllUserProfiles,
-  adminUpdateUserProfile, isMasterAdmin, canModifyRole 
+  adminUpdateUserProfile, isMasterAdmin, canModifyRole, performCompleteLogout
 } from '@/lib/accessControl';
+import {
+  normalizeBookingRecord,
+  buildSupabaseBookingUpdate,
+  getUnifiedLocalBookings,
+  saveUnifiedLocalBookings
+} from '@/lib/bookingHelpers';
+import {
+  fetchAuthTracesFromSupabase,
+  getLocalAuthTraces,
+  getSupabaseAuthSyncStatus
+} from '@/lib/authFallback';
 import DepartmentTaskModal from '@/components/DepartmentTaskModal';
 import ThemeStudioModal from '@/components/ThemeStudioModal';
 import ManualDownloadsModal from '@/components/ManualDownloadsModal';
@@ -47,6 +58,8 @@ export default function AdminDashboard() {
   const [newUserRoleInput, setNewUserRoleInput] = useState('faculty');
   const [currentUserEmail, setCurrentUserEmail] = useState('');
   const [adminEditingProfileModal, setAdminEditingProfileModal] = useState(null);
+  const [authTraces, setAuthTraces] = useState([]);
+  const [authSyncStatus, setAuthSyncStatus] = useState('unknown');
 
   // Department Task Modal State
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -67,6 +80,7 @@ export default function AdminDashboard() {
     setTasks(getDepartmentTasks());
     setUserRolesRegistry(getUserRolesRegistry());
     setUserProfiles(getAllUserProfiles());
+    loadAuthTraces();
 
     // Resolve current user session email
     const sessionEmail = (typeof window !== 'undefined' ? (sessionStorage.getItem('userEmail') || localStorage.getItem('userEmail') || '') : '').trim().toLowerCase();
@@ -76,45 +90,75 @@ export default function AdminDashboard() {
     const handleTasksUpdate = () => setTasks(getDepartmentTasks());
     const handleRolesUpdate = () => setUserRolesRegistry(getUserRolesRegistry());
     const handleProfilesUpdate = () => setUserProfiles(getAllUserProfiles());
+    const handleTracesUpdate = () => setAuthTraces(getLocalAuthTraces());
+    const handleBookingSync = () => setBookings(getUnifiedLocalBookings());
     const handleStorage = (e) => {
       if (e.key === 'vdt_dept_tasks_registry') setTasks(getDepartmentTasks());
       if (e.key === 'vdt_user_roles_registry') setUserRolesRegistry(getUserRolesRegistry());
       if (e.key === 'vdt_user_profiles_registry') setUserProfiles(getAllUserProfiles());
       if (e.key === 'vdt_active_theme_palette') applyThemePaletteToDOM(getSavedThemePalette());
+      if (e.key === 'vdt_bookings_db') setBookings(getUnifiedLocalBookings());
+      if (e.key === 'vdt_fallback_audit_log') setAuthTraces(getLocalAuthTraces());
     };
 
     window.addEventListener('vdt-tasks-updated', handleTasksUpdate);
     window.addEventListener('vdt-roles-updated', handleRolesUpdate);
     window.addEventListener('vdt-profiles-updated', handleProfilesUpdate);
+    window.addEventListener('vdt-auth-traces-updated', handleTracesUpdate);
+    window.addEventListener('vdt-booking-sync', handleBookingSync);
     window.addEventListener('storage', handleStorage);
 
     return () => {
       window.removeEventListener('vdt-tasks-updated', handleTasksUpdate);
       window.removeEventListener('vdt-roles-updated', handleRolesUpdate);
       window.removeEventListener('vdt-profiles-updated', handleProfilesUpdate);
+      window.removeEventListener('vdt-auth-traces-updated', handleTracesUpdate);
+      window.removeEventListener('vdt-booking-sync', handleBookingSync);
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
+  const loadAuthTraces = async () => {
+    setAuthTraces(getLocalAuthTraces());
+    setAuthSyncStatus(getSupabaseAuthSyncStatus());
+    const { traces, syncStatus } = await fetchAuthTracesFromSupabase();
+    setAuthTraces(traces);
+    setAuthSyncStatus(syncStatus);
+  };
+
   const fetchBookings = async () => {
     setLoading(true);
+    const localSaved = getUnifiedLocalBookings();
     try {
       const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
-        setBookings(data);
+        const combinedMap = new Map();
+        localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+        data.forEach(rawRow => {
+          const b = normalizeBookingRecord(rawRow);
+          const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
+          if (localIdKey && combinedMap.has(localIdKey)) {
+            combinedMap.delete(localIdKey);
+          }
+          const localMatch = combinedMap.get(String(b.id));
+          combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
+        });
+        const merged = Array.from(combinedMap.values()).sort(
+          (a, b) => new Date(b.created_at || b.start_time || 0) - new Date(a.created_at || a.start_time || 0)
+        );
+        setBookings(merged);
+        saveUnifiedLocalBookings(merged);
       } else {
-        const local = localStorage.getItem('vdt_production_bookings_v3');
-        if (local) setBookings(JSON.parse(local));
+        setBookings(localSaved);
       }
     } catch (e) {
-      const local = localStorage.getItem('vdt_production_bookings_v3');
-      if (local) setBookings(JSON.parse(local));
+      setBookings(localSaved);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleLogout = () => { localStorage.clear(); window.location.href = '/'; };
+  const handleLogout = async () => { await performCompleteLogout(); };
 
   const formatIST = (dateString, format = 'DD MMM YYYY, hh:mm A') => {
       if (!dateString) return 'N/A';
@@ -123,7 +167,7 @@ export default function AdminDashboard() {
 
   const sendEmailNotification = async (booking, status, pdfBase64 = null) => {
     try {
-      await fetch('/api/send-email', {
+      await fetch('/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -156,32 +200,28 @@ export default function AdminDashboard() {
     const approvedAt = new Date().toISOString(); 
     const sequentialPassNo = booking.pass_number || getNextGatePassNumber();
 
-    const updatedBooking = { 
+    const updatedBooking = normalizeBookingRecord({ 
       ...booking, 
       status: 'approved', 
       pass_number: sequentialPassNo,
       gate_pass_number: sequentialPassNo,
       admin_signature_url: adminSignature, 
       approved_at: approvedAt 
-    };
+    });
     
     try {
-      await supabase.from('bookings').update({ 
-        status: 'approved', 
-        pass_number: sequentialPassNo,
-        admin_signature_url: adminSignature, 
-        approved_at: approvedAt 
-      }).eq('id', booking.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(updatedBooking))
+        .eq('id', booking.id);
     } catch (e) {
       console.log("Database update synced locally:", e);
     }
 
-    // Save to local storage for instant sync
+    // Save to unified local storage for instant sync
     const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
     setBookings(updated);
-    try {
-      localStorage.setItem('vdt_production_bookings_v3', JSON.stringify(updated));
-    } catch (e) {}
+    saveUnifiedLocalBookings(updated);
 
     // Generate and download approved gate pass PDF with all attached documents
     generateGatePass(updatedBooking);
@@ -200,28 +240,26 @@ export default function AdminDashboard() {
 
     setProcessingId(booking.id);
     const rejectedAt = new Date().toISOString();
-    
-    try {
-      await supabase.from('bookings').update({ 
-        status: 'rejected', 
-        rejection_reason: reason,
-        rejected_by: 'Admin Office',
-        rejected_at: rejectedAt
-      }).eq('id', booking.id);
-    } catch (e) {}
-    
-    const updated = bookings.map(b => b.id === booking.id ? { 
-      ...b, 
-      status: 'rejected', 
+
+    const rejectedBooking = normalizeBookingRecord({
+      ...booking,
+      status: 'rejected',
       rejection_reason: reason,
       rejected_by: 'Admin Office',
-      rejected_at: rejectedAt 
-    } : b);
+      rejected_at: rejectedAt
+    });
+    
+    try {
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(rejectedBooking))
+        .eq('id', booking.id);
+    } catch (e) {}
+    
+    const updated = bookings.map(b => b.id === booking.id ? rejectedBooking : b);
     
     setBookings(updated);
-    try {
-      localStorage.setItem('vdt_production_bookings_v3', JSON.stringify(updated));
-    } catch (e) {}
+    saveUnifiedLocalBookings(updated);
 
     await sendEmailNotification(booking, 'rejected');
     setProcessingId(null);
@@ -874,6 +912,97 @@ export default function AdminDashboard() {
                             >
                               <Edit3 size={12} /> Edit Details
                             </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Authentication & Login Traces (Supabase Sync) */}
+            <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                    <ShieldCheck size={16} className="text-amber-400" /> Authentication & Login Traces ({authTraces.length})
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Real-time log of fallback logins, registrations, SSO sessions, and failed attempts synced to Supabase <code className="text-amber-300">auth_logs</code>.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border ${
+                    authSyncStatus === 'synced'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : authSyncStatus === 'schema_required'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}>
+                    {authSyncStatus === 'synced' ? 'Supabase Synced' : authSyncStatus === 'schema_required' ? 'Local + Pending SQL Setup' : 'Local Audit Active'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadAuthTraces}
+                    className="p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 text-xs flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw size={13} /> Refresh
+                  </button>
+                </div>
+              </div>
+
+              {authSyncStatus === 'schema_required' && (
+                <div className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    Supabase table <code className="font-bold text-white">auth_logs</code> is not created yet. Run <code className="font-bold text-white">supabase_auth_and_bookings_setup.sql</code> in Supabase SQL Editor to persist all traces in Postgres.
+                  </span>
+                </div>
+              )}
+
+              {authTraces.length === 0 ? (
+                <p className="text-xs text-slate-500 italic">No authentication traces recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase">
+                        <th className="pb-2.5">Timestamp (IST)</th>
+                        <th className="pb-2.5">Event</th>
+                        <th className="pb-2.5">User / Email</th>
+                        <th className="pb-2.5">Method & Role</th>
+                        <th className="pb-2.5 text-right">Sync</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80">
+                      {authTraces.slice(0, 50).map((trace, idx) => (
+                        <tr key={trace.id || idx} className="hover:bg-slate-800/40 transition-colors">
+                          <td className="py-2.5 text-slate-300 whitespace-nowrap font-mono text-[11px]">
+                            {formatIST(trace.created_at, 'DD MMM, hh:mm:ss A')}
+                          </td>
+                          <td className="py-2.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                              trace.status === 'failed'
+                                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                : trace.event_type === 'ADMIN_LOGIN'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                  : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            }`}>
+                              {trace.event_type}
+                            </span>
+                          </td>
+                          <td className="py-2.5">
+                            <span className="font-bold text-white block">{trace.full_name || trace.username}</span>
+                            <span className="text-[11px] text-slate-400">{trace.email}</span>
+                          </td>
+                          <td className="py-2.5 text-slate-300">
+                            <span className="uppercase text-[10px] font-bold">{trace.role || 'faculty'}</span>
+                            <span className="block text-[10px] text-slate-500">{trace.auth_method || 'fallback'}</span>
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <span className={`text-[10px] font-bold ${trace.synced_to_supabase ? 'text-emerald-400' : 'text-slate-400'}`}>
+                              {trace.synced_to_supabase ? 'Supabase' : 'Local'}
+                            </span>
                           </td>
                         </tr>
                       ))}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { generateGatePass } from '@/utils/generatePDF';
+import { normalizeBookingRecord, getUnifiedLocalBookings } from '@/lib/bookingHelpers';
 import { Download, Calendar, MapPin, ArrowLeft, Clock, History, AlertTriangle, CheckCircle2, XCircle, FileText } from 'lucide-react';
 import Link from 'next/link';
 import moment from 'moment';
@@ -17,34 +18,28 @@ export default function MyBookings() {
 
   const fetchBookings = async () => {
     setLoading(true);
+    const localSaved = getUnifiedLocalBookings();
     try {
       const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
-        setMyBookings(data);
-      } else {
-        const stored = typeof window !== 'undefined' ? localStorage.getItem('vdt_bookings_db') : null;
-        if (stored) {
-          try {
-            setMyBookings(JSON.parse(stored));
-          } catch (e) {
-            setMyBookings([]);
+        const combinedMap = new Map();
+        localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+        data.forEach(rawRow => {
+          const b = normalizeBookingRecord(rawRow);
+          const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
+          if (localIdKey && combinedMap.has(localIdKey)) {
+            combinedMap.delete(localIdKey);
           }
-        } else {
-          setMyBookings([]);
-        }
+          const localMatch = combinedMap.get(String(b.id));
+          combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
+        });
+        setMyBookings(Array.from(combinedMap.values()).sort((a, b) => new Date(b.created_at || b.start_time || 0) - new Date(a.created_at || a.start_time || 0)));
+      } else {
+        setMyBookings(localSaved);
       }
     } catch (err) {
       console.warn("Using local storage fallback for bookings:", err);
-      const stored = typeof window !== 'undefined' ? localStorage.getItem('vdt_bookings_db') : null;
-      if (stored) {
-        try {
-          setMyBookings(JSON.parse(stored));
-        } catch (e) {
-          setMyBookings([]);
-        }
-      } else {
-        setMyBookings([]);
-      }
+      setMyBookings(localSaved);
     } finally {
       setLoading(false);
     }

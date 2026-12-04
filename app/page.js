@@ -29,6 +29,13 @@ import {
   updateDepartmentTaskStatus, getNextGatePassNumber
 } from '@/lib/accessControl';
 import { getSavedThemePalette, applyThemePaletteToDOM } from '@/lib/themeManager';
+import {
+  normalizeBookingRecord,
+  buildSupabaseBookingInsert,
+  buildSupabaseBookingUpdate,
+  getUnifiedLocalBookings,
+  saveUnifiedLocalBookings
+} from '@/lib/bookingHelpers';
 
 const SignatureCanvas = dynamic(() => import('react-signature-canvas'), { ssr: false });
 
@@ -238,10 +245,11 @@ export default function RequisitionPortal() {
   const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const [manualsModalOpen, setManualsModalOpen] = useState(false);
 
-  // Signature Canvas Refs
+  // Signature Canvas & Input Refs
   const facultySigCanvas = useRef(null);
   const moderatorSigCanvas = useRef(null);
   const adminSigCanvas = useRef(null);
+  const classroomLabInputRef = useRef(null);
 
   const { register, handleSubmit, watch, setValue, reset } = useForm({
     defaultValues: { durationType: 'single', institute: 'VSIT', coordinatorName: 'Dr. Faculty Member' }
@@ -414,13 +422,9 @@ export default function RequisitionPortal() {
   }, []);
 
   const saveBookingsList = (updated) => {
-    setBookings(updated);
-    try {
-      localStorage.setItem('vdt_bookings_db', JSON.stringify(updated));
-      window.dispatchEvent(new Event('vdt-booking-sync'));
-    } catch (e) {
-      console.error("Error saving bookings to localStorage:", e);
-    }
+    const normalized = (Array.isArray(updated) ? updated : []).map(normalizeBookingRecord);
+    setBookings(normalized);
+    saveUnifiedLocalBookings(normalized);
   };
 
   const saveVenues = (newVenuesList) => {
@@ -504,25 +508,26 @@ export default function RequisitionPortal() {
 
   const fetchBookingsFromDatabase = async () => {
     setLoading(true);
-    let localSaved = [];
-    try {
-      const stored = localStorage.getItem('vdt_bookings_db');
-      if (stored) localSaved = JSON.parse(stored);
-    } catch(e) {}
+    const localSaved = getUnifiedLocalBookings();
 
     try {
       const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
         // Merge Supabase bookings with any local pending bookings
         const combinedMap = new Map();
-        localSaved.forEach(b => combinedMap.set(b.id, b));
-        data.forEach(b => {
-          const localMatch = combinedMap.get(b.id);
-          combinedMap.set(b.id, { ...b, ...(localMatch || {}) });
+        localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+        data.forEach(rawRow => {
+          const b = normalizeBookingRecord(rawRow);
+          const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
+          if (localIdKey && combinedMap.has(localIdKey)) {
+            combinedMap.delete(localIdKey);
+          }
+          const localMatch = combinedMap.get(String(b.id));
+          combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
         });
         const merged = Array.from(combinedMap.values()).sort((a, b) => new Date(b.created_at || b.start_time) - new Date(a.created_at || a.start_time));
         setBookings(merged);
-        localStorage.setItem('vdt_bookings_db', JSON.stringify(merged));
+        saveUnifiedLocalBookings(merged);
       } else if (localSaved.length > 0) {
         setBookings(localSaved);
       } else {
@@ -545,12 +550,18 @@ export default function RequisitionPortal() {
 
     if (!reqStart.isValid() || !reqEnd.isValid()) return null;
 
+    const targetLower = venueName.trim().toLowerCase();
+
     return bookings.find(b => {
       if (b.status === 'rejected') return false;
       if (currentBookingId && b.id === currentBookingId) return false;
 
-      const bookedVenues = (b.venue || '').split(',').map(v => v.trim().toLowerCase());
-      if (!bookedVenues.includes(venueName.trim().toLowerCase())) return false;
+      const bookedVenues = [
+        ...(b.venue || '').split(','),
+        ...(b.classroom_lab_details ? b.classroom_lab_details.split(',') : [])
+      ].map(v => v.trim().toLowerCase()).filter(Boolean);
+
+      if (!bookedVenues.includes(targetLower)) return false;
 
       const bStart = moment(b.start_time);
       const bEnd = moment(b.end_time);
@@ -849,27 +860,19 @@ Your department moderator reviews the requisition first, then forwards it to the
     e.preventDefault();
     if (!editingBooking) return;
 
+    const normalizedEdit = normalizeBookingRecord(editingBooking);
     try {
-      await supabase.from('bookings').update({
-        event_name: editingBooking.event_name,
-        coordinator: editingBooking.coordinator,
-        institute: editingBooking.institute,
-        venue: editingBooking.venue,
-        classroom_lab_details: editingBooking.classroom_lab_details,
-        start_time: editingBooking.start_time,
-        end_time: editingBooking.end_time,
-        attendees: editingBooking.attendees,
-        budget_doc_name: editingBooking.budget_doc_name,
-        budget_doc_url: editingBooking.budget_doc_url,
-        event_flex_url: editingBooking.event_flex_url,
-        youtube_live_url: editingBooking.youtube_live_url
-      }).eq('id', editingBooking.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(normalizedEdit))
+        .eq('id', normalizedEdit.id);
     } catch (err) {
       console.log("Updated in local state fallback:", err);
     }
 
-    setBookings(prev => prev.map(b => b.id === editingBooking.id ? editingBooking : b));
-    alert(`✅ Requisition #${editingBooking.id} (${editingBooking.event_name}) successfully updated!`);
+    const updated = bookings.map(b => b.id === normalizedEdit.id ? normalizedEdit : b);
+    saveBookingsList(updated);
+    alert(`✅ Requisition #${normalizedEdit.id} (${normalizedEdit.event_name}) successfully updated!`);
     setEditingBooking(null);
   };
 
@@ -954,12 +957,33 @@ Your department moderator reviews the requisition first, then forwards it to the
 
   // --- SUBMIT DIRECT BOOKING REQUISITION ---
   const onSubmitBooking = async (data) => {
-    if (selectedVenues.length === 0) return alert("⚠️ Please select at least one venue from the list.");
+    const trimmedClassroomLab = classroomLabDetails.trim();
+    const isClassroomLabCardSelected = selectedVenues.includes('Classroom / Lab');
+
+    if (isClassroomLabCardSelected && !trimmedClassroomLab) {
+      classroomLabInputRef.current?.focus();
+      return alert("⚠️ You selected Classroom / Lab. Please enter the Classroom / Lab Name & Number (e.g., M-304 IT Computer Lab).");
+    }
+
+    // Build effective venues list: Classroom / Lab is treated as a valid venue
+    const mappedVenues = selectedVenues
+      .map(v => (v === 'Classroom / Lab' ? trimmedClassroomLab : v))
+      .filter(Boolean);
+
+    if (mappedVenues.length === 0 && trimmedClassroomLab) {
+      mappedVenues.push(trimmedClassroomLab);
+    }
+
+    const effectiveVenues = Array.from(new Set(mappedVenues));
+
+    if (effectiveVenues.length === 0) {
+      return alert("⚠️ Please select at least one venue from the list or specify a Classroom / Lab name.");
+    }
     
-    // 1. Capacity Protection Check
+    // 1. Capacity Protection Check (applies to cataloged venues; custom Classroom/Lab is assumed valid)
     const totalReqAttendees = (parseInt(data.attendeesStudent) || 0) + (parseInt(data.attendeesOther) || 0);
     if (totalReqAttendees > 0) {
-      for (const vName of selectedVenues) {
+      for (const vName of effectiveVenues) {
         const venueObj = venues.find(v => v.name.toLowerCase() === vName.toLowerCase());
         if (venueObj && venueObj.capacity < totalReqAttendees) {
           return alert(`⚠️ Capacity Exceeded: ${venueObj.name} has a maximum seating capacity of ${venueObj.capacity} seats, but you requested ${totalReqAttendees} attendees. Please choose a larger venue or adjust attendee count.`);
@@ -967,8 +991,8 @@ Your department moderator reviews the requisition first, then forwards it to the
       }
     }
 
-    // 2. Double Booking & Schedule Conflict Check
-    for (const vName of selectedVenues) {
+    // 2. Double Booking & Schedule Conflict Check (covers both cataloged venues and Classroom/Lab)
+    for (const vName of effectiveVenues) {
       const conflict = getConflictBooking(vName, data.date, data.startTime, data.endTime);
       if (conflict) {
         return alert(`⚠️ Scheduling Conflict: ${vName} is already booked and confirmed for "${conflict.event_name}" (${conflict.coordinator}) during ${moment(conflict.start_time).format('h:mm A')} - ${moment(conflict.end_time).format('h:mm A')}. Double bookings are strictly prevented.`);
@@ -1007,15 +1031,15 @@ Your department moderator reviews the requisition first, then forwards it to the
       }
     };
 
-    const newBooking = {
+    const newBooking = normalizeBookingRecord({
       id: `vdt-req-${Date.now().toString().slice(-6)}`,
       user_id: userSessionId,
       user_email: data.userEmail || userEmail,
       event_name: data.eventName,
       institute: data.institute,
       coordinator: data.coordinatorName,
-      venue: selectedVenues.join(', '),
-      classroom_lab_details: classroomLabDetails.trim() || null,
+      venue: effectiveVenues.join(', '),
+      classroom_lab_details: trimmedClassroomLab || null,
       budget_doc_name: budgetDocName || null,
       budget_doc_url: budgetDocBase64 || null,
       event_flex_name: eventFlexName || null,
@@ -1037,32 +1061,29 @@ Your department moderator reviews the requisition first, then forwards it to the
       signature_url: facultySignature,
       status: 'pending',
       created_at: new Date().toISOString()
-    };
+    });
 
-    // Immediately update in-memory state & localStorage
-    const updatedBookings = [newBooking, ...bookings];
+    // Immediately update in-memory state & unified localStorage
+    let updatedBookings = [newBooking, ...bookings];
     saveBookingsList(updatedBookings);
 
     try {
-      await supabase.from('bookings').insert({
-        id: newBooking.id,
-        user_id: newBooking.user_id,
-        user_email: newBooking.user_email,
-        event_name: newBooking.event_name,
-        institute: newBooking.institute,
-        coordinator: newBooking.coordinator,
-        venue: newBooking.venue,
-        classroom_lab_details: newBooking.classroom_lab_details,
-        budget_doc_name: newBooking.budget_doc_name,
-        start_time: newBooking.start_time,
-        end_time: newBooking.end_time,
-        attendees: newBooking.attendees,
-        youtube_live_url: newBooking.youtube_live_url,
-        items: itemsPayload,
-        signature_url: facultySignature,
-        status: 'pending',
-        created_at: newBooking.created_at
-      });
+      const { data: sessionData } = await supabase.auth.getSession();
+      const authUserId = sessionData?.session?.user?.id || null;
+      const insertPayload = buildSupabaseBookingInsert(newBooking, authUserId);
+      const { data: insertedRows, error: insertErr } = await supabase
+        .from('bookings')
+        .insert(insertPayload)
+        .select();
+
+      if (!insertErr && insertedRows && insertedRows[0]?.id) {
+        const persisted = normalizeBookingRecord({
+          ...newBooking,
+          ...insertedRows[0]
+        });
+        updatedBookings = updatedBookings.map(b => b.id === newBooking.id ? persisted : b);
+        saveBookingsList(updatedBookings);
+      }
     } catch (e) {
       console.log("Local state synchronized for new requisition:", e);
     }
@@ -1113,10 +1134,10 @@ Your department moderator reviews the requisition first, then forwards it to the
     };
 
     try {
-      await supabase.from('bookings').update({
-        items: updatedBooking.items,
-        modification_reason: updatedBooking.modification_reason
-      }).eq('id', targetBookingForReqEdit.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(updatedBooking))
+        .eq('id', targetBookingForReqEdit.id);
     } catch (e) {
       console.log("Local state updated:", e);
     }
@@ -1137,7 +1158,7 @@ Your department moderator reviews the requisition first, then forwards it to the
     const modNotes = document.getElementById(`mod-notes-${booking.id}`)?.value || "Approved and sealed by Department Moderator.";
     const approvedAt = new Date().toISOString();
 
-    const updatedBooking = {
+    const updatedBooking = normalizeBookingRecord({
       ...booking,
       status: 'approved',
       moderator_name: userEmail.split('@')[0] || "Moderator",
@@ -1145,15 +1166,13 @@ Your department moderator reviews the requisition first, then forwards it to the
       moderator_notes: modNotes,
       moderator_approved_at: approvedAt,
       approved_at: approvedAt
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({ 
-        status: 'approved', 
-        moderator_signature_url: moderatorSig,
-        moderator_notes: modNotes,
-        approved_at: approvedAt
-      }).eq('id', booking.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(updatedBooking))
+        .eq('id', booking.id);
     } catch (e) {
       console.log("Local state updated:", e);
     }
@@ -1172,21 +1191,20 @@ Your department moderator reviews the requisition first, then forwards it to the
     const moderatorSig = moderatorSigCanvas.current.getTrimmedCanvas().toDataURL();
     const modNotes = document.getElementById(`mod-notes-${booking.id}`)?.value || "Approved by Moderator after requirement verification.";
 
-    const updatedBooking = {
+    const updatedBooking = normalizeBookingRecord({
       ...booking,
       status: 'pending_admin',
       moderator_name: userEmail.split('@')[0] || "Moderator",
       moderator_signature_url: moderatorSig,
       moderator_notes: modNotes,
       moderator_approved_at: new Date().toISOString()
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({ 
-        status: 'pending_admin', 
-        moderator_signature_url: moderatorSig,
-        moderator_notes: modNotes 
-      }).eq('id', booking.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(updatedBooking))
+        .eq('id', booking.id);
     } catch (e) {
       console.log("Local state updated:", e);
     }
@@ -1203,20 +1221,22 @@ Your department moderator reviews the requisition first, then forwards it to the
     }
     const adminSig = adminSigCanvas.current.getTrimmedCanvas().toDataURL();
     const approvedAt = new Date().toISOString();
+    const passNo = booking.pass_number || getNextGatePassNumber();
 
-    const finalApprovedBooking = {
+    const finalApprovedBooking = normalizeBookingRecord({
       ...booking,
       status: 'approved',
+      pass_number: passNo,
+      gate_pass_number: passNo,
       admin_signature_url: adminSig,
       approved_at: approvedAt
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({
-        status: 'approved',
-        admin_signature_url: adminSig,
-        approved_at: approvedAt
-      }).eq('id', booking.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(finalApprovedBooking))
+        .eq('id', booking.id);
     } catch (e) {
       console.log("Local state updated:", e);
     }
@@ -1237,21 +1257,19 @@ Your department moderator reviews the requisition first, then forwards it to the
   const handleConfirmReject = async () => {
     if (!targetBookingToReject) return;
     const finalReason = rejectionReasonInput.trim() || selectedPresetReason;
-    const updatedBooking = {
+    const updatedBooking = normalizeBookingRecord({
       ...targetBookingToReject,
       status: 'rejected',
       rejection_reason: finalReason,
       rejected_by: userRole === 'admin' ? 'Admin Office' : 'Department Moderator',
       rejected_at: new Date().toISOString()
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({
-        status: 'rejected',
-        rejection_reason: finalReason,
-        rejected_by: userRole === 'admin' ? 'Admin Office' : 'Department Moderator',
-        rejected_at: new Date().toISOString()
-      }).eq('id', targetBookingToReject.id);
+      await supabase
+        .from('bookings')
+        .update(buildSupabaseBookingUpdate(updatedBooking))
+        .eq('id', targetBookingToReject.id);
     } catch (e) {
       console.log("Local state updated:", e);
     }
@@ -1286,13 +1304,13 @@ Your department moderator reviews the requisition first, then forwards it to the
       }
     };
 
-    const updatedBooking = {
+    const updatedBooking = normalizeBookingRecord({
       ...booking,
       items: updatedItems
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({ items: updatedItems }).eq('id', booking.id);
+      await supabase.from('bookings').update(buildSupabaseBookingUpdate(updatedBooking)).eq('id', booking.id);
     } catch (e) {}
 
     const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
@@ -1314,13 +1332,13 @@ Your department moderator reviews the requisition first, then forwards it to the
       }
     };
 
-    const updatedBooking = {
+    const updatedBooking = normalizeBookingRecord({
       ...booking,
       items: updatedItems
-    };
+    });
 
     try {
-      await supabase.from('bookings').update({ items: updatedItems }).eq('id', booking.id);
+      await supabase.from('bookings').update(buildSupabaseBookingUpdate(updatedBooking)).eq('id', booking.id);
     } catch (e) {}
 
     const updated = bookings.map(b => b.id === booking.id ? updatedBooking : b);
@@ -1944,11 +1962,73 @@ Your department moderator reviews the requisition first, then forwards it to the
                     </p>
                   </div>
                   <span className="text-[10px] font-bold text-stone-300 bg-stone-900 border border-stone-800 px-3 py-1.5 rounded-xl uppercase">
-                    Selected: <strong className="text-orange-400">{selectedVenues.length}</strong>
+                    Selected: <strong className="text-orange-400">
+                      {selectedVenues.filter(v => v !== 'Classroom / Lab').length + ((selectedVenues.includes('Classroom / Lab') || classroomLabDetails.trim()) ? 1 : 0)}
+                    </strong>
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[420px] overflow-y-auto custom-scrollbar pr-2">
+                  {/* Dedicated Selectable Classroom / Lab Venue Option */}
+                  {(() => {
+                    const trimmedRoom = classroomLabDetails.trim();
+                    const isClassroomCardSelected = selectedVenues.includes('Classroom / Lab') || Boolean(trimmedRoom);
+                    const roomConflict = trimmedRoom ? getConflictBooking(trimmedRoom, watch("date"), watch("startTime"), watch("endTime")) : null;
+
+                    return (
+                      <div
+                        key="venue-classroom-lab"
+                        onClick={() => {
+                          if (roomConflict) {
+                            alert(`🔒 ${trimmedRoom} is already booked for "${roomConflict.event_name}" (${roomConflict.coordinator}) during this slot.`);
+                            return;
+                          }
+                          toggleVenue('Classroom / Lab');
+                          setTimeout(() => classroomLabInputRef.current?.focus(), 60);
+                        }}
+                        className={`p-3.5 rounded-2xl text-xs font-bold flex flex-col justify-between border transition-all relative overflow-hidden group ${
+                          roomConflict
+                            ? 'bg-red-950/20 text-stone-400 border-red-500/40 opacity-70 cursor-not-allowed'
+                            : isClassroomCardSelected
+                              ? 'bg-orange-500/20 text-orange-300 border-orange-500 shadow-md shadow-orange-500/10 cursor-pointer'
+                              : 'bg-stone-900 text-stone-300 border-stone-800 hover:border-orange-500/50 cursor-pointer'
+                        }`}
+                      >
+                        <div className="h-24 w-full rounded-xl overflow-hidden mb-2.5 relative bg-gradient-to-br from-stone-900 via-orange-950/40 to-stone-950 border border-stone-800 flex flex-col items-center justify-center gap-1.5">
+                          <Building2 size={28} className="text-orange-400 group-hover:scale-110 transition-transform" />
+                          <span className="text-[10px] font-black uppercase tracking-wider text-stone-200">
+                            {trimmedRoom || 'Any Campus Classroom / Lab'}
+                          </span>
+                          <span className="absolute top-1.5 right-1.5 bg-emerald-600/90 text-white px-2 py-0.5 rounded text-[10px] font-black shadow-md">
+                            Flexible Venue
+                          </span>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-2">
+                            {isClassroomCardSelected ? (
+                              <CheckSquare size={16} className="text-orange-400 shrink-0"/>
+                            ) : (
+                              <Square size={16} className="text-stone-600 shrink-0"/>
+                            )}
+                            <span className="leading-tight text-white font-black">Classroom / Lab</span>
+                          </div>
+                        </div>
+
+                        <div className="text-[10px] text-stone-400 font-medium pl-6">
+                          <span>Specify exact room or lab number below to treat as venue</span>
+                        </div>
+
+                        {roomConflict && (
+                          <div className="mt-2.5 p-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-[10px] text-red-300 font-bold flex items-center gap-1">
+                            <XCircle size={12} className="shrink-0 text-red-400"/>
+                            <span className="truncate">Booked: {roomConflict.event_name}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {venues.map(v => {
                     const totalReqAttendees = (parseInt(watch("attendeesStudent") || 0, 10) || 0) + (parseInt(watch("attendeesOther") || 0, 10) || 0);
                     const isUnderCapacity = totalReqAttendees > 0 && v.capacity < totalReqAttendees;
@@ -2032,17 +2112,27 @@ Your department moderator reviews the requisition first, then forwards it to the
                 </div>
 
                 {/* Classroom / Lab Specific Identification Input */}
-                <div className="mt-5 p-4 rounded-2xl bg-stone-900 border border-stone-800">
+                <div className={`mt-5 p-4 rounded-2xl border transition-colors ${
+                  selectedVenues.includes('Classroom / Lab') || classroomLabDetails.trim()
+                    ? 'bg-orange-950/20 border-orange-500/50'
+                    : 'bg-stone-900 border-stone-800'
+                }`}>
                   <label className="text-[11px] font-bold text-stone-300 uppercase tracking-wider mb-1.5 flex items-center gap-2">
-                    <Building2 size={14} className="text-orange-400"/> Classroom / Lab Name & Number (If Applicable)
+                    <Building2 size={14} className="text-orange-400"/> Classroom / Lab Name & Number (Assumed as Venue)
                   </label>
                   <input 
+                    ref={classroomLabInputRef}
                     type="text" 
                     value={classroomLabDetails} 
                     onChange={(e) => setClassroomLabDetails(e.target.value)} 
                     placeholder="e.g. M-304 IT Computer Lab, B-201 Seminar Classroom, or Lab 6" 
                     className="w-full bg-stone-950 border border-stone-700 p-3 rounded-xl text-xs font-semibold text-white outline-none focus:border-orange-500 transition-colors placeholder:text-stone-600"
                   />
+                  {classroomLabDetails.trim() && (
+                    <p className="text-[10px] text-emerald-400 font-bold mt-2 flex items-center gap-1.5">
+                      <CheckCircle2 size={12} /> Treated as active venue: <span className="text-white">{classroomLabDetails.trim()}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
