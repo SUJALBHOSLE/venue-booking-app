@@ -16,7 +16,8 @@ import { generateGatePass } from '@/utils/generatePDF';
 import { 
   getNextGatePassNumber, getDepartmentTasks, DEPARTMENTS, getUserRolesRegistry, 
   setUserRoleRights, removeUserRoleRights, resolveUserRole, getAllUserProfiles,
-  adminUpdateUserProfile, isMasterAdmin, canModifyRole, performCompleteLogout
+  adminUpdateUserProfile, isMasterAdmin, canModifyRole, performCompleteLogout,
+  ROLE_OPTIONS, normalizeAccessEmail, syncUserRolesFromSupabase
 } from '@/lib/accessControl';
 import {
   normalizeBookingRecord,
@@ -57,6 +58,7 @@ export default function AdminDashboard() {
   const [newUserNameInput, setNewUserNameInput] = useState('');
   const [newUserRoleInput, setNewUserRoleInput] = useState('faculty');
   const [currentUserEmail, setCurrentUserEmail] = useState('');
+  const [currentUserRole, setCurrentUserRole] = useState('');
   const [adminEditingProfileModal, setAdminEditingProfileModal] = useState(null);
   const [authTraces, setAuthTraces] = useState([]);
   const [authSyncStatus, setAuthSyncStatus] = useState('unknown');
@@ -81,20 +83,31 @@ export default function AdminDashboard() {
     setUserRolesRegistry(getUserRolesRegistry());
     setUserProfiles(getAllUserProfiles());
     loadAuthTraces();
+    syncUserRolesFromSupabase();
 
-    // Resolve current user session email
+    // Resolve current user session email & role strictly from ACL
     const sessionEmail = (typeof window !== 'undefined' ? (sessionStorage.getItem('userEmail') || localStorage.getItem('userEmail') || '') : '').trim().toLowerCase();
-    setCurrentUserEmail(sessionEmail || 'sujal.bhosle1@vsit.edu.in');
+    setCurrentUserEmail(sessionEmail);
+    setCurrentUserRole(sessionEmail ? resolveUserRole(sessionEmail) : 'guest');
 
     // Real-Time Event Listeners for Instant Auto-Updates across UI and Tabs
     const handleTasksUpdate = () => setTasks(getDepartmentTasks());
-    const handleRolesUpdate = () => setUserRolesRegistry(getUserRolesRegistry());
+    const handleRolesUpdate = () => {
+      setUserRolesRegistry(getUserRolesRegistry());
+      const active = (sessionStorage.getItem('userEmail') || localStorage.getItem('userEmail') || '').trim().toLowerCase();
+      if (active) setCurrentUserRole(resolveUserRole(active));
+    };
     const handleProfilesUpdate = () => setUserProfiles(getAllUserProfiles());
     const handleTracesUpdate = () => setAuthTraces(getLocalAuthTraces());
     const handleBookingSync = () => setBookings(getUnifiedLocalBookings());
+    const handleAuthChange = (e) => {
+      const nextEmail = (e.detail?.userEmail || '').trim().toLowerCase();
+      setCurrentUserEmail(nextEmail);
+      setCurrentUserRole(nextEmail ? resolveUserRole(nextEmail) : 'guest');
+    };
     const handleStorage = (e) => {
       if (e.key === 'vdt_dept_tasks_registry') setTasks(getDepartmentTasks());
-      if (e.key === 'vdt_user_roles_registry') setUserRolesRegistry(getUserRolesRegistry());
+      if (e.key === 'vdt_user_roles_registry') handleRolesUpdate();
       if (e.key === 'vdt_user_profiles_registry') setUserProfiles(getAllUserProfiles());
       if (e.key === 'vdt_active_theme_palette') applyThemePaletteToDOM(getSavedThemePalette());
       if (e.key === 'vdt_bookings_db') setBookings(getUnifiedLocalBookings());
@@ -106,6 +119,7 @@ export default function AdminDashboard() {
     window.addEventListener('vdt-profiles-updated', handleProfilesUpdate);
     window.addEventListener('vdt-auth-traces-updated', handleTracesUpdate);
     window.addEventListener('vdt-booking-sync', handleBookingSync);
+    window.addEventListener('vdt-auth-change', handleAuthChange);
     window.addEventListener('storage', handleStorage);
 
     return () => {
@@ -114,6 +128,7 @@ export default function AdminDashboard() {
       window.removeEventListener('vdt-profiles-updated', handleProfilesUpdate);
       window.removeEventListener('vdt-auth-traces-updated', handleTracesUpdate);
       window.removeEventListener('vdt-booking-sync', handleBookingSync);
+      window.removeEventListener('vdt-auth-change', handleAuthChange);
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
@@ -269,9 +284,9 @@ export default function AdminDashboard() {
   // --- ACCESS CONTROL HANDLERS WITH INSTANT AUTO-SYNC ---
   const handleAddUserRole = (e) => {
     e.preventDefault();
-    const cleanEmail = (newUserEmailInput || '').trim().toLowerCase();
+    const cleanEmail = normalizeAccessEmail(newUserEmailInput);
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      return alert("⚠️ Please enter a valid Outlook / Institute email address.");
+      return alert("⚠️ Please enter a valid Username or Institute email address.");
     }
     if (newUserRoleInput === 'admin' && !isMasterAdmin(currentUserEmail)) {
       return alert("⚠️ Master Admin privileges required to assign Administrator role rights.");
@@ -391,6 +406,36 @@ export default function AdminDashboard() {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-100">
         <div className="animate-spin h-8 w-8 border-4 border-emerald-500 rounded-full border-t-transparent"></div>
+      </div>
+    );
+  }
+
+  if (currentUserRole && currentUserRole !== 'admin' && !isMasterAdmin(currentUserEmail)) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 text-slate-100">
+        <div className="max-w-md w-full bg-slate-900 border border-rose-500/40 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400">
+            <ShieldCheck size={24} />
+          </div>
+          <h2 className="text-lg font-black uppercase tracking-wider text-white">Administrator Access Required</h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Your account (<strong className="text-slate-200">{currentUserEmail || 'Guest'}</strong>) currently has <strong className="text-amber-400 uppercase">{currentUserRole}</strong> permissions. Only Administrators can access the Master Admin Console.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              onClick={() => router.replace('/')}
+              className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+            >
+              Return to Portal
+            </button>
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+            >
+              Switch Account
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -748,8 +793,8 @@ export default function AdminDashboard() {
 
               <form onSubmit={handleAddUserRole} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input
-                  type="email"
-                  placeholder="Official Email (e.g. staff@vsit.edu.in)"
+                  type="text"
+                  placeholder="Email or Username (e.g. staff@vsit.edu.in)"
                   value={newUserEmailInput}
                   onChange={(e) => setNewUserEmailInput(e.target.value)}
                   className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:border-emerald-500 outline-none"
@@ -767,15 +812,13 @@ export default function AdminDashboard() {
                   onChange={(e) => setNewUserRoleInput(e.target.value)}
                   className="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-emerald-500 outline-none"
                 >
-                  <option value="faculty">Faculty (Standard User)</option>
-                  <option value="moderator">Moderator (Initial Vetting)</option>
-                  <option value="admin">Administrator (Full Access)</option>
-                  <option value="department_head">Department Head</option>
-                  <option value="technician">Technician / Support Staff</option>
+                  {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(currentUserEmail)).map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
                 </select>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-950/50 transition-all flex items-center justify-center gap-1.5"
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-950/50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   Grant Role Rights
                 </button>
@@ -838,13 +881,11 @@ export default function AdminDashboard() {
                                 <select
                                   value={user.role || 'faculty'}
                                   onChange={(e) => handleUpdateRole(email, e.target.value)}
-                                  className="text-xs bg-slate-950 border border-slate-700 rounded-lg p-1 text-white outline-none"
+                                  className="text-xs bg-slate-950 border border-slate-700 rounded-lg p-1 text-white outline-none cursor-pointer"
                                 >
-                                  <option value="faculty">Faculty</option>
-                                  <option value="moderator">Moderator</option>
-                                  <option value="department_head">Dept Head</option>
-                                  <option value="technician">Technician</option>
-                                  <option value="admin">Admin</option>
+                                  {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(currentUserEmail)).map(opt => (
+                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                  ))}
                                 </select>
                                 {!isTargetMaster && (
                                   <button

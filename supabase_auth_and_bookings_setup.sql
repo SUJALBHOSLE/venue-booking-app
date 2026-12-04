@@ -69,6 +69,43 @@ CREATE POLICY "Allow portal select portal_users"
   TO anon, authenticated
   USING (true);
 
+-- 3b. Access Control List (User Roles Registry) Table
+CREATE TABLE IF NOT EXISTS public.user_roles (
+  email TEXT PRIMARY KEY,
+  role TEXT NOT NULL DEFAULT 'faculty',
+  name TEXT,
+  is_master_admin BOOLEAN DEFAULT false,
+  department TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow portal select user_roles" ON public.user_roles;
+CREATE POLICY "Allow portal select user_roles"
+  ON public.user_roles FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow portal upsert user_roles" ON public.user_roles;
+CREATE POLICY "Allow portal upsert user_roles"
+  ON public.user_roles FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal update user_roles" ON public.user_roles;
+CREATE POLICY "Allow portal update user_roles"
+  ON public.user_roles FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal delete user_roles" ON public.user_roles;
+CREATE POLICY "Allow portal delete user_roles"
+  ON public.user_roles FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
 -- 4. Allow Bookings Insert/Update/Select for Portal Users (including Fallback Auth)
 ALTER TABLE public.bookings ENABLE ROW LEVEL SECURITY;
 

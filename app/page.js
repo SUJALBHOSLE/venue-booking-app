@@ -26,7 +26,8 @@ import {
   getUserRolesRegistry, setUserRoleRights, removeUserRoleRights, resolveUserRole, 
   getAllUserProfiles, getUserProfile, adminUpdateUserProfile, performCompleteLogout,
   isMasterAdmin, canModifyRole, getDepartmentTasks, DEPARTMENTS, getUserDepartment,
-  updateDepartmentTaskStatus, getNextGatePassNumber
+  updateDepartmentTaskStatus, getNextGatePassNumber, ROLE_OPTIONS, normalizeAccessEmail,
+  syncUserRolesFromSupabase
 } from '@/lib/accessControl';
 import { getSavedThemePalette, applyThemePaletteToDOM } from '@/lib/themeManager';
 import {
@@ -333,6 +334,7 @@ export default function RequisitionPortal() {
     };
 
     syncUserAuthSession();
+    syncUserRolesFromSupabase();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       syncUserAuthSession(session);
@@ -341,7 +343,7 @@ export default function RequisitionPortal() {
     const handleCustomAuth = (e) => {
       if (e.detail?.userEmail) {
         const email = e.detail.userEmail.trim().toLowerCase();
-        const role = e.detail.userRole || resolveUserRole(email);
+        const role = resolveUserRole(email);
         setUserEmail(email);
         setUserRole(role);
       }
@@ -597,9 +599,9 @@ export default function RequisitionPortal() {
   // --- ACCESS CONTROL: ADMIN ROLE MANAGEMENT HANDLERS ---
   const handleAddUserRole = (e) => {
     e.preventDefault();
-    const cleanEmail = (newUserEmailInput || '').trim().toLowerCase();
+    const cleanEmail = normalizeAccessEmail(newUserEmailInput);
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      return alert("⚠️ Please enter a valid Outlook / Institute email address.");
+      return alert("⚠️ Please enter a valid Username or Institute email address (e.g. rohit.sharma or rohit.sharma@vsit.edu.in).");
     }
     if (newUserRoleInput === 'admin' && !isMasterAdmin(userEmail)) {
       return alert("⚠️ Master Admin privileges required to assign Administrator role rights.");
@@ -2941,12 +2943,12 @@ Your department moderator reviews the requisition first, then forwards it to the
                 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Outlook Email</label>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Institute Email / Username</label>
                     <input 
-                      type="email" 
+                      type="text" 
                       value={newUserEmailInput} 
                       onChange={(e) => setNewUserEmailInput(e.target.value)} 
-                      placeholder="e.g. user@vsit.edu.in" 
+                      placeholder="e.g. user@vsit.edu.in or firstname.lastname" 
                       className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950 focus:border-amber-500' : 'bg-stone-950 border-stone-700 text-white focus:border-orange-500'}`}
                       required
                     />
@@ -2970,14 +2972,9 @@ Your department moderator reviews the requisition first, then forwards it to the
                       onChange={(e) => setNewUserRoleInput(e.target.value)} 
                       className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
                     >
-                      {isMasterAdmin(userEmail) && (
-                        <option value="admin">Admin (Full System Control)</option>
-                      )}
-                      <option value="moderator">Moderator (Review & Approve)</option>
-                      <option value="it_technician">IT Department Technician</option>
-                      <option value="fm_technician">FM Department Technician</option>
-                      <option value="media_technician">Media Department Technician</option>
-                      <option value="faculty">Faculty (Standard Booking)</option>
+                      {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(userEmail)).map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -3021,43 +3018,46 @@ Your department moderator reviews the requisition first, then forwards it to the
                               isTargetMaster
                                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-black'
                                 : user.role === 'admin' 
-                                ? 'bg-emerald-500/20 text-emerald-600 border border-emerald-500/30' 
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
                                 : user.role === 'moderator' 
-                                ? 'bg-blue-500/20 text-blue-600 border border-blue-500/30' 
+                                ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' 
+                                : user.role === 'department_head'
+                                ? 'bg-teal-500/20 text-teal-400 border border-teal-500/30'
+                                : user.role === 'technician'
+                                ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                                 : user.role === 'it_technician'
                                 ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
                                 : user.role === 'fm_technician'
                                 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                                 : user.role === 'media_technician'
                                 ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
-                                : 'bg-orange-500/20 text-orange-600 border border-orange-500/30'
+                                : user.role === 'events_incharge'
+                                ? 'bg-pink-500/20 text-pink-400 border border-pink-500/30'
+                                : 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
                             }`}>
                               {isTargetMaster ? '👑 MASTER ADMIN' :
                                user.role === 'it_technician' ? '💻 IT TECHNICIAN' :
                                user.role === 'fm_technician' ? '⚡ FM TECHNICIAN' :
                                user.role === 'media_technician' ? '🎥 MEDIA TECHNICIAN' :
-                               user.role.toUpperCase()}
+                               user.role === 'department_head' ? '🏛️ DEPT HEAD' :
+                               user.role === 'events_incharge' ? '🎪 EVENTS INCHARGE' :
+                               (user.role || 'faculty').toUpperCase()}
                             </span>
                           </td>
                           <td className="py-3 text-right">
                             {canEditTarget ? (
                               <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                {isMasterAdmin(userEmail) && (
-                                  <select 
-                                    value={user.role || 'faculty'} 
-                                    onChange={(e) => handleUpdateRole(email, e.target.value)}
-                                    className={`text-[10px] font-bold p-1 rounded-lg border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
-                                  >
-                                    <option value="admin">Admin</option>
-                                    <option value="moderator">Moderator</option>
-                                    <option value="it_technician">IT Tech</option>
-                                    <option value="fm_technician">FM Tech</option>
-                                    <option value="media_technician">Media Tech</option>
-                                    <option value="faculty">Faculty</option>
-                                  </select>
-                                )}
+                                <select 
+                                  value={user.role || 'faculty'} 
+                                  onChange={(e) => handleUpdateRole(email, e.target.value)}
+                                  className={`text-[10px] font-bold p-1 rounded-lg border outline-none cursor-pointer ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-900 border-stone-700 text-white'}`}
+                                >
+                                  {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(userEmail)).map(opt => (
+                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                  ))}
+                                </select>
                                 {!isTargetMaster && (
-                                  <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer">
+                                  <button onClick={() => handleRemoveRole(email)} className="text-[10px] font-bold p-1 text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer" title="Revoke Role Rights">
                                     <Trash2 size={13}/>
                                   </button>
                                 )}

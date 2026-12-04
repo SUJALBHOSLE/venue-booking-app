@@ -6,7 +6,7 @@ import { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import './globals.css';
 import InspectProtection from '@/components/InspectProtection';
-import { resolveUserRole, getUserProfile, saveUserProfile, performCompleteLogout } from '@/lib/accessControl';
+import { resolveUserRole, getUserProfile, saveUserProfile, performCompleteLogout, syncUserRolesFromSupabase } from '@/lib/accessControl';
 import { 
   authenticateFallbackUser, 
   registerFallbackUser, 
@@ -109,15 +109,18 @@ export default function RootLayout({ children }) {
     }
 
     checkAuth();
+    syncUserRolesFromSupabase();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       validateUserSession(session);
     });
 
     const handleAuthEvent = (e) => {
       if (e.detail?.userEmail) {
-        setUserEmail(e.detail.userEmail);
-        setUserRole(e.detail.userRole || resolveUserRole(e.detail.userEmail));
-        setSession({ user: { email: e.detail.userEmail } });
+        const cleanEmail = e.detail.userEmail.trim().toLowerCase();
+        const effectiveRole = resolveUserRole(cleanEmail);
+        setUserEmail(cleanEmail);
+        setUserRole(effectiveRole);
+        setSession({ user: { email: cleanEmail } });
         setLoading(false);
       } else {
         setUserEmail('');
@@ -125,11 +128,23 @@ export default function RootLayout({ children }) {
         setSession(null);
       }
     };
+
+    const handleRolesUpdated = () => {
+      if (typeof window !== 'undefined') {
+        const activeEmail = (window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail') || '').trim().toLowerCase();
+        if (activeEmail) {
+          setUserRole(resolveUserRole(activeEmail));
+        }
+      }
+    };
+
     window.addEventListener('vdt-auth-change', handleAuthEvent);
+    window.addEventListener('vdt-roles-updated', handleRolesUpdated);
 
     return () => {
       subscription.unsubscribe();
       window.removeEventListener('vdt-auth-change', handleAuthEvent);
+      window.removeEventListener('vdt-roles-updated', handleRolesUpdated);
       clearIdleTimer();
     };
   }, []);
@@ -174,10 +189,11 @@ export default function RootLayout({ children }) {
       if (typeof window !== 'undefined') {
         const fallbackSession = getFallbackAuthSession();
         if (fallbackSession && fallbackSession.email) {
-          const role = fallbackSession.role || resolveUserRole(fallbackSession.email);
+          const cleanEmail = fallbackSession.email.trim().toLowerCase();
+          const role = resolveUserRole(cleanEmail);
           setUserRole(role);
-          setUserEmail(fallbackSession.email);
-          setSession({ user: { email: fallbackSession.email } });
+          setUserEmail(cleanEmail);
+          setSession({ user: { email: cleanEmail } });
           setLoading(false);
           return;
         }
@@ -185,9 +201,10 @@ export default function RootLayout({ children }) {
         const cachedRole = window.sessionStorage.getItem('userRole') || window.localStorage.getItem('userRole');
         const cachedEmail = window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail');
         if (cachedRole && cachedEmail) {
-          setUserRole(cachedRole);
-          setUserEmail(cachedEmail);
-          setSession({ user: { email: cachedEmail } });
+          const cleanEmail = cachedEmail.trim().toLowerCase();
+          setUserRole(resolveUserRole(cleanEmail));
+          setUserEmail(cleanEmail);
+          setSession({ user: { email: cleanEmail } });
           setLoading(false);
           return;
         }
@@ -348,7 +365,7 @@ export default function RootLayout({ children }) {
     if (result.success && result.user) {
       setAuthSuccess(`Welcome back, ${result.user.fullName || result.user.name}! Logging you in...`);
       setTimeout(() => {
-        setUserRole(result.user.role || resolveUserRole(result.user.email));
+        setUserRole(resolveUserRole(result.user.email));
         setUserEmail(result.user.email);
         setSession({ user: { email: result.user.email } });
         setIsSubmitting(false);
@@ -385,7 +402,7 @@ export default function RootLayout({ children }) {
     if (result.success && result.user) {
       setAuthSuccess(`Account created for ${result.user.fullName}! Entering portal...`);
       setTimeout(() => {
-        setUserRole(result.user.role || resolveUserRole(result.user.email));
+        setUserRole(resolveUserRole(result.user.email));
         setUserEmail(result.user.email);
         setSession({ user: { email: result.user.email } });
         setIsSubmitting(false);
