@@ -71,25 +71,12 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Optional Vercel CLI Deploy (when VERCEL_TOKEN is configured)
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      - name: Verify Live Post-Quantum, Allowlist & Security Headers
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "VERCEL_TOKEN not configured in GitHub Secrets; relying on Vercel Git integration."
-            exit 0
-          fi
-          npm install --global vercel@latest
-          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-          vercel build --prod --token="$VERCEL_TOKEN"
-          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-
-      - name: Verify Live Post-Quantum & Auth Status Endpoints
-        run: |
-          curl -fsSL https://venue-booking-app-rose.vercel.app/api/security/quantum-status | grep -q '"zeroToleranceMode":true'
-          curl -fsSL https://venue-booking-app-rose.vercel.app/api/auth/status | grep -q '"strictAllowlist":true'
+          BASE_URL="https://venue-booking-app-rose.vercel.app"
+          curl -fsSL "$BASE_URL/api/security/quantum-status" | grep -q '"zeroToleranceMode":true'
+          curl -fsSL "$BASE_URL/api/auth/status" | grep -q '"strictAllowlist":true'
+          curl -fsSI "$BASE_URL" | grep -qi "x-frame-options: DENY"
+          curl -fsSI "$BASE_URL" | grep -qi "x-content-type-options: nosniff"
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/bookings")
+          test "$STATUS_CODE" = "401"
