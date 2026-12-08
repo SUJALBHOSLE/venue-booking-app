@@ -67,6 +67,26 @@ export async function POST(req) {
         updated_at: nowIso
       }, { onConflict: 'email' });
 
+      try {
+        await sb.from('authorized_users').upsert({
+          email: parsed.email,
+          full_name: displayName,
+          department: 'Events',
+          designation: 'Master Administrator',
+          role: 'admin',
+          status: 'active',
+          added_by: 'system_bootstrap',
+          created_at: nowIso,
+          updated_at: nowIso
+        }, { onConflict: 'email' });
+
+        await sb.from('portal_settings').upsert({
+          key: 'security_policy',
+          value: { strict_allowlist: true, quantum_encryption: 'ML-KEM-768+AES-256-GCM+ML-DSA-65' },
+          updated_at: nowIso
+        }, { onConflict: 'key' });
+      } catch {}
+
       if (!userErr && !roleErr) {
         supabaseSynced = true;
       }

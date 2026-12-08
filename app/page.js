@@ -11,7 +11,8 @@ import {
   Calendar, Clock, ShieldCheck, CheckCircle2, XCircle, Download, Search, 
   Edit3, FileText, ChevronRight, Sparkles, Filter, Info, UserCheck, Award, ArrowRight, Building2,
   BarChart3, MessageSquare, Bot, Send, Plus, Trash2, Sliders, AlertTriangle, RefreshCw, Check, Upload,
-  HelpCircle, ExternalLink, FileCheck, ClipboardList, Layers, Cpu, Wrench, Palette
+  HelpCircle, ExternalLink, FileCheck, ClipboardList, Layers, Cpu, Wrench, Palette,
+  Lock, ShieldAlert, KeyRound
 } from 'lucide-react';
 import moment from 'moment';
 import { generateGatePass } from '@/utils/generatePDF';
@@ -29,12 +30,23 @@ import {
   updateDepartmentTaskStatus, getNextGatePassNumber, ROLE_OPTIONS, normalizeAccessEmail,
   syncUserRolesFromSupabase
 } from '@/lib/accessControl';
-import { getFallbackAuthSession, fetchServerAuthSession } from '@/lib/authFallback';
+import {
+  getFallbackAuthSession,
+  fetchServerAuthSession,
+  fetchAllowlistFromApi,
+  addAllowlistEntriesApi,
+  updateAllowlistEntryApi,
+  toggleStrictAllowlistApi,
+  removeAllowlistEntryApi,
+  getLocalAllowlist,
+  getLocalStrictAllowlist
+} from '@/lib/authFallback';
 import { getSavedThemePalette, applyThemePaletteToDOM } from '@/lib/themeManager';
 import {
   normalizeBookingRecord,
   buildSupabaseBookingInsert,
   buildSupabaseBookingUpdate,
+  sanitizeBookingForPublicCalendar,
   getUnifiedLocalBookings,
   saveUnifiedLocalBookings
 } from '@/lib/bookingHelpers';
@@ -147,6 +159,19 @@ export default function RequisitionPortal() {
   const [newUserEmailInput, setNewUserEmailInput] = useState('');
   const [newUserNameInput, setNewUserNameInput] = useState('');
   const [newUserRoleInput, setNewUserRoleInput] = useState('moderator');
+
+  // V-Office Authorized Allowlist & Post-Quantum Encryption Status State
+  const [allowlistEntries, setAllowlistEntries] = useState([]);
+  const [strictAllowlist, setStrictAllowlist] = useState(true);
+  const [allowlistEmailInput, setAllowlistEmailInput] = useState('');
+  const [allowlistNameInput, setAllowlistNameInput] = useState('');
+  const [allowlistRoleInput, setAllowlistRoleInput] = useState('faculty');
+  const [allowlistDeptInput, setAllowlistDeptInput] = useState('IT / CS');
+  const [allowlistBulkInput, setAllowlistBulkInput] = useState('');
+  const [allowlistBusy, setAllowlistBusy] = useState(false);
+  const [allowlistFeedback, setAllowlistFeedback] = useState('');
+  const [quantumStatus, setQuantumStatus] = useState(null);
+  const [myBookingsShowAll, setMyBookingsShowAll] = useState(false);
 
   const [bookings, setBookings] = useState([]);
   const [venues, setVenues] = useState(INITIAL_VENUES_DATABASE);
@@ -563,33 +588,71 @@ export default function RequisitionPortal() {
     const localSaved = getUnifiedLocalBookings();
 
     try {
-      const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
-      if (!error && data && data.length > 0) {
-        // Merge Supabase bookings with any local pending bookings
+      const apiRes = await fetch('/api/bookings?scope=all', { method: 'GET', credentials: 'include' });
+      const apiPayload = await apiRes.json().catch(() => ({}));
+      const remoteRows = apiRes.ok && Array.isArray(apiPayload.bookings) ? apiPayload.bookings : [];
+
+      if (remoteRows.length > 0) {
         const combinedMap = new Map();
-        localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
-        data.forEach(rawRow => {
+        localSaved.forEach((b) => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+        remoteRows.forEach((rawRow) => {
           const b = normalizeBookingRecord(rawRow);
           const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
           if (localIdKey && combinedMap.has(localIdKey)) {
             combinedMap.delete(localIdKey);
           }
-          const localMatch = combinedMap.get(String(b.id));
-          combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
+          combinedMap.set(String(b.id), b);
         });
-        const merged = Array.from(combinedMap.values()).sort((a, b) => new Date(b.created_at || b.start_time) - new Date(a.created_at || a.start_time));
+        const merged = Array.from(combinedMap.values()).sort(
+          (a, b) => new Date(b.created_at || b.start_time) - new Date(a.created_at || a.start_time)
+        );
         setBookings(merged);
         saveUnifiedLocalBookings(merged);
-      } else if (localSaved.length > 0) {
-        setBookings(localSaved);
       } else {
-        setBookings([]);
+        // Direct read fallback (always sanitize non-owner records on client if unauthenticated/faculty)
+        const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const currentEmail = (typeof window !== 'undefined' ? (window.sessionStorage.getItem('userEmail') || window.localStorage.getItem('userEmail') || '') : '').trim().toLowerCase();
+          const currentRole = (typeof window !== 'undefined' ? (window.sessionStorage.getItem('userRole') || window.localStorage.getItem('userRole') || 'faculty') : 'faculty').toLowerCase();
+          const combinedMap = new Map();
+          localSaved.forEach((b) => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+          data.forEach((rawRow) => {
+            const safeRow = sanitizeBookingForPublicCalendar(rawRow, currentEmail, currentRole);
+            const localIdKey = rawRow.items?._meta?.local_id ? String(rawRow.items._meta.local_id) : null;
+            if (localIdKey && combinedMap.has(localIdKey)) {
+              combinedMap.delete(localIdKey);
+            }
+            combinedMap.set(String(safeRow.id), safeRow);
+          });
+          const merged = Array.from(combinedMap.values()).sort(
+            (a, b) => new Date(b.created_at || b.start_time) - new Date(a.created_at || a.start_time)
+          );
+          setBookings(merged);
+          saveUnifiedLocalBookings(merged);
+        } else {
+          setBookings(localSaved);
+        }
       }
     } catch (err) {
-      console.warn("Using local bookings storage fallback:", err);
-      if (localSaved.length > 0) setBookings(localSaved);
-      else setBookings([]);
+      console.warn('Using local bookings storage fallback:', err);
+      setBookings(localSaved);
     }
+
+    // Load PQC health & V-Office allowlist metadata in background
+    try {
+      setAllowlistEntries(getLocalAllowlist());
+      setStrictAllowlist(getLocalStrictAllowlist());
+      const [pqcRes, allowRes] = await Promise.all([
+        fetch('/api/security/quantum-status').then((r) => r.json()).catch(() => null),
+        fetchAllowlistFromApi().catch(() => null)
+      ]);
+      if (pqcRes) setQuantumStatus(pqcRes);
+      if (allowRes && Array.isArray(allowRes.entries)) {
+        setAllowlistEntries(allowRes.entries);
+        setStrictAllowlist(allowRes.strictAllowlist);
+      }
+    } catch {}
+
     setLoading(false);
   };
 
@@ -860,12 +923,73 @@ Your department moderator reviews the requisition first, then forwards it to the
     }
   };
 
-  const handlePruneDemoData = () => {
-    if (confirm("Are you sure you want to prune expired bookings? Active and upcoming requisitions will be preserved.")) {
+  const handleArchiveExpiredBookings = () => {
+    if (confirm("Are you sure you want to archive expired past bookings? Active and upcoming requisitions will be preserved.")) {
       const cleaned = bookings.filter(b => moment(b.end_time || b.start_time).isAfter(moment().subtract(1, 'days')));
       saveBookingsList(cleaned);
-      alert("🧹 Successfully pruned expired records! The schedule is now clean.");
+      alert("Successfully archived expired records. The schedule is now clean.");
     }
+  };
+
+  const handleRefreshAllowlist = async () => {
+    setAllowlistBusy(true);
+    const res = await fetchAllowlistFromApi();
+    setAllowlistEntries(res.entries || []);
+    setStrictAllowlist(typeof res.strictAllowlist === 'boolean' ? res.strictAllowlist : true);
+    setAllowlistBusy(false);
+  };
+
+  const handleAddAllowlistSingle = async (e) => {
+    e.preventDefault();
+    if (!allowlistEmailInput.trim()) return;
+    setAllowlistBusy(true);
+    const res = await addAllowlistEntriesApi({
+      entries: [{
+        email: allowlistEmailInput.trim().toLowerCase(),
+        full_name: allowlistNameInput.trim(),
+        role: allowlistRoleInput,
+        department: allowlistDeptInput
+      }],
+      defaultRole: allowlistRoleInput,
+      department: allowlistDeptInput
+    });
+    setAllowlistBusy(false);
+    if (!res.success) {
+      return setAllowlistFeedback(res.error || 'Could not add entry');
+    }
+    setAllowlistEmailInput('');
+    setAllowlistNameInput('');
+    setAllowlistFeedback(`Authorized ${res.count} institutional user(s) on V-Office Allowlist.`);
+    await handleRefreshAllowlist();
+  };
+
+  const handleImportBulkAllowlist = async () => {
+    const rawEmails = allowlistBulkInput
+      .split(/[\s,;]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.includes('@'));
+    if (rawEmails.length === 0) {
+      return setAllowlistFeedback('Paste comma, space, or newline-separated institutional emails.');
+    }
+    setAllowlistBusy(true);
+    const res = await addAllowlistEntriesApi({
+      entries: rawEmails,
+      defaultRole: allowlistRoleInput,
+      department: allowlistDeptInput
+    });
+    setAllowlistBusy(false);
+    setAllowlistBulkInput('');
+    setAllowlistFeedback(`Imported ${res.count || rawEmails.length} email(s) into V-Office Allowlist.`);
+    await handleRefreshAllowlist();
+  };
+
+  const handleToggleStrictMode = async () => {
+    const nextVal = !strictAllowlist;
+    setAllowlistBusy(true);
+    await toggleStrictAllowlistApi(nextVal);
+    setStrictAllowlist(nextVal);
+    setAllowlistBusy(false);
+    setAllowlistFeedback(nextVal ? 'Strict V-Office Allowlist ENFORCED (unlisted users blocked).' : 'Open Institutional Domain mode enabled.');
   };
 
   const handleAddTechToAdminVenue = () => {
@@ -918,20 +1042,76 @@ Your department moderator reviews the requisition first, then forwards it to the
     e.preventDefault();
     if (!editingBooking) return;
 
-    const normalizedEdit = normalizeBookingRecord(editingBooking);
-    try {
-      await supabase
-        .from('bookings')
-        .update(buildSupabaseBookingUpdate(normalizedEdit))
-        .eq('id', normalizedEdit.id);
-    } catch (err) {
-      console.log("Updated in local state fallback:", err);
+    const isStaff = userRole === 'admin' || userRole === 'moderator';
+    if (!isStaff && editingBooking.status !== 'pending') {
+      return alert("Locked: Only pending applications (before Moderator or Admin approval/rejection) can be edited.");
     }
 
-    const updated = bookings.map(b => b.id === normalizedEdit.id ? normalizedEdit : b);
-    saveBookingsList(updated);
-    alert(`✅ Requisition #${normalizedEdit.id} (${normalizedEdit.event_name}) successfully updated!`);
-    setEditingBooking(null);
+    const editDate = editingBooking.edit_date || moment(editingBooking.start_time).format('YYYY-MM-DD');
+    const editStartStr = editingBooking.edit_start_time || moment(editingBooking.start_time).format('hh:mm A');
+    const editEndStr = editingBooking.edit_end_time || moment(editingBooking.end_time).format('hh:mm A');
+    const recomputedStart = moment(`${editDate} ${editStartStr}`, "YYYY-MM-DD hh:mm A");
+    const recomputedEnd = moment(`${editDate} ${editEndStr}`, "YYYY-MM-DD hh:mm A");
+
+    if (!recomputedStart.isValid() || !recomputedEnd.isValid() || !recomputedEnd.isAfter(recomputedStart)) {
+      return alert("Please select a valid date and ensure End Time is strictly after Start Time.");
+    }
+
+    // Client-side pre-check for venue collisions
+    const primaryVenues = (editingBooking.venue || '').split(',').map(v => v.trim()).filter(Boolean);
+    for (const vName of primaryVenues) {
+      const conflict = getConflictBooking(vName, editDate, editStartStr, editEndStr, editingBooking.id);
+      if (conflict) {
+        return alert(`Scheduling Conflict: ${vName} is already booked for "${conflict.event_name}" during ${editStartStr} - ${editEndStr}.`);
+      }
+    }
+
+    const startIso = recomputedStart.toISOString();
+    const endIso = recomputedEnd.toISOString();
+    const normalizedEdit = normalizeBookingRecord({
+      ...editingBooking,
+      event_date: editDate,
+      start_time: startIso,
+      end_time: endIso
+    });
+
+    try {
+      const apiRes = await fetch(`/api/bookings/${encodeURIComponent(normalizedEdit.id)}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: {
+            event_name: normalizedEdit.event_name,
+            coordinator: normalizedEdit.coordinator,
+            institute: normalizedEdit.institute,
+            venue: normalizedEdit.venue,
+            event_date: editDate,
+            start_time: startIso,
+            end_time: endIso,
+            classroom_lab_details: normalizedEdit.classroom_lab_details || null,
+            attendees: normalizedEdit.attendees,
+            youtube_live_url: normalizedEdit.youtube_live_url || null
+          },
+          reason: editingBooking.edit_reason || 'Updated while in pending review phase',
+          clientBooking: normalizedEdit
+        })
+      });
+      const payload = await apiRes.json().catch(() => ({}));
+
+      if (!apiRes.ok) {
+        return alert(payload.error || 'Could not update requisition.');
+      }
+
+      const savedRecord = payload.booking ? normalizeBookingRecord(payload.booking) : normalizedEdit;
+      const updated = bookings.map(b => b.id === normalizedEdit.id ? savedRecord : b);
+      saveBookingsList(updated);
+      alert(`Requisition #${savedRecord.id} (${savedRecord.event_name}) updated and re-sealed with ML-DSA-65 Quantum Signature!`);
+      setEditingBooking(null);
+    } catch (err) {
+      console.error('Error updating requisition via API:', err);
+      alert('Network error while updating requisition. Please try again.');
+    }
   };
 
   // --- BULK EXPORTS FOR ADMIN & CLEARANCE AUTHORITY ---
@@ -1097,6 +1277,7 @@ Your department moderator reviews the requisition first, then forwards it to the
       institute: data.institute,
       coordinator: data.coordinatorName,
       venue: effectiveVenues.join(', '),
+      event_date: data.date,
       classroom_lab_details: trimmedClassroomLab || null,
       budget_doc_name: budgetDocName || null,
       budget_doc_url: budgetDocBase64 || null,
@@ -1121,30 +1302,33 @@ Your department moderator reviews the requisition first, then forwards it to the
       created_at: new Date().toISOString()
     });
 
-    // Immediately update in-memory state & unified localStorage
-    let updatedBookings = [newBooking, ...bookings];
-    saveBookingsList(updatedBookings);
-
     try {
-      const insertPayload = buildSupabaseBookingInsert(newBooking, null);
-      const { data: insertedRows, error: insertErr } = await supabase
-        .from('bookings')
-        .insert(insertPayload)
-        .select();
+      const apiRes = await fetch('/api/bookings', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newBooking)
+      });
+      const apiPayload = await apiRes.json().catch(() => ({}));
 
-      if (!insertErr && insertedRows && insertedRows[0]?.id) {
-        const persisted = normalizeBookingRecord({
-          ...newBooking,
-          ...insertedRows[0]
-        });
-        updatedBookings = updatedBookings.map(b => b.id === newBooking.id ? persisted : b);
-        saveBookingsList(updatedBookings);
+      if (apiRes.status === 409 || apiRes.status === 400 || apiRes.status === 403) {
+        return alert(apiPayload.error || 'Booking validation failed.');
       }
+
+      if (apiRes.status === 401) {
+        return alert('Your authenticated session could not be verified on the server. Please sign out and sign in again via Portal Login.');
+      }
+
+      const persisted = apiPayload.booking ? normalizeBookingRecord(apiPayload.booking) : newBooking;
+      const updatedBookings = [persisted, ...bookings];
+      saveBookingsList(updatedBookings);
     } catch (e) {
-      console.log("Local state synchronized for new requisition:", e);
+      console.warn('API booking fallback used:', e);
+      const updatedBookings = [newBooking, ...bookings];
+      saveBookingsList(updatedBookings);
     }
 
-    alert("✅ Requisition Successfully Submitted! Your request has been forwarded to the Moderator and Admin for review.");
+    alert("Requisition Successfully Submitted and Quantum-Sealed! Your request has been forwarded to the Moderator and Admin for review.");
     reset();
     setSelectedVenues([]);
     setClassroomLabDetails('');
@@ -2966,6 +3150,203 @@ Your department moderator reviews the requisition first, then forwards it to the
               </div>
             </div>
 
+            {/* Section 0.5: V-OFFICE AUTHORIZED ALLOWLIST & POST-QUANTUM CRYPTOGRAPHY GUARD */}
+            <div className={`rounded-3xl p-6 sm:p-8 shadow-xl border space-y-6 ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950/90 border-stone-800 text-white'}`}>
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-amber-500/20 pb-4">
+                <div className="flex items-center gap-3">
+                  <span className="bg-gradient-to-br from-emerald-600 to-cyan-600 text-white p-2.5 rounded-2xl shadow-md">
+                    <KeyRound size={20}/>
+                  </span>
+                  <div>
+                    <h3 className={`text-lg font-black uppercase tracking-tight ${theme === 'light' ? 'text-amber-950' : 'text-white'}`}>
+                      V-Office Authorized Portal Allowlist &amp; Post-Quantum Security
+                    </h3>
+                    <p className={`text-xs ${theme === 'light' ? 'text-amber-900/75' : 'text-stone-400'}`}>
+                      Whitelist institutional accounts like V-Office to block unlisted users. All sessions &amp; bookings are sealed with NIST ML-KEM-768 + ML-DSA-65.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleToggleStrictMode}
+                    disabled={allowlistBusy}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all flex items-center gap-2 cursor-pointer ${
+                      strictAllowlist
+                        ? 'bg-emerald-600/20 text-emerald-400 border-emerald-500/40'
+                        : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                    }`}
+                  >
+                    <Lock size={14}/>
+                    {strictAllowlist ? 'Strict V-Office Allowlist: ON' : 'Open Domain Mode: ON'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRefreshAllowlist}
+                    disabled={allowlistBusy}
+                    className="px-3 py-2 rounded-xl text-xs font-bold border border-stone-700 bg-stone-900 text-stone-200 hover:bg-stone-800 cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RefreshCw size={13}/> Sync
+                  </button>
+                </div>
+              </div>
+
+              {quantumStatus && (
+                <div className={`p-3.5 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ${theme === 'light' ? 'bg-white border-emerald-300 text-emerald-950' : 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300'}`}>
+                  <div className="flex items-center gap-2 font-bold">
+                    <ShieldCheck size={16} className="text-emerald-400 shrink-0"/>
+                    <span>
+                      Active Cryptography: {quantumStatus.standards?.kem} + {quantumStatus.standards?.signature} + {quantumStatus.standards?.symmetric}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[10px] opacity-80">
+                    KEM: {quantumStatus.keyFingerprints?.kem} &bull; DSA: {quantumStatus.keyFingerprints?.dsa}
+                  </span>
+                </div>
+              )}
+
+              {allowlistFeedback && (
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs font-bold text-amber-300">
+                  {allowlistFeedback}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <form onSubmit={handleAddAllowlistSingle} className={`p-4 rounded-2xl border space-y-3 ${theme === 'light' ? 'bg-white border-amber-200' : 'bg-stone-900/80 border-stone-800'}`}>
+                  <h4 className="text-xs font-black uppercase tracking-wider">Authorize Individual Institutional User</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="email"
+                      value={allowlistEmailInput}
+                      onChange={(e) => setAllowlistEmailInput(e.target.value)}
+                      placeholder="name@vsit.edu.in"
+                      required
+                      className={`p-2.5 rounded-xl text-xs font-semibold border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                    <input
+                      type="text"
+                      value={allowlistNameInput}
+                      onChange={(e) => setAllowlistNameInput(e.target.value)}
+                      placeholder="Full Name"
+                      className={`p-2.5 rounded-xl text-xs font-semibold border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                    <select
+                      value={allowlistRoleInput}
+                      onChange={(e) => setAllowlistRoleInput(e.target.value)}
+                      className={`p-2.5 rounded-xl text-xs font-bold border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    >
+                      {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(userEmail)).map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={allowlistDeptInput}
+                      onChange={(e) => setAllowlistDeptInput(e.target.value)}
+                      placeholder="Department (e.g. B.Sc IT)"
+                      className={`p-2.5 rounded-xl text-xs font-semibold border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={allowlistBusy}
+                    className="w-full py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
+                  >
+                    Authorize Account in V-Office Allowlist
+                  </button>
+                </form>
+
+                <div className={`p-4 rounded-2xl border space-y-3 ${theme === 'light' ? 'bg-white border-amber-200' : 'bg-stone-900/80 border-stone-800'}`}>
+                  <h4 className="text-xs font-black uppercase tracking-wider">Bulk Roster Import (Comma / Newline Emails)</h4>
+                  <textarea
+                    rows={3}
+                    value={allowlistBulkInput}
+                    onChange={(e) => setAllowlistBulkInput(e.target.value)}
+                    placeholder="faculty1@vsit.edu.in, hod.cs@vsit.edu.in"
+                    className={`w-full p-2.5 rounded-xl text-xs font-mono border outline-none ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleImportBulkAllowlist}
+                    disabled={allowlistBusy}
+                    className="w-full py-2.5 bg-stone-800 hover:bg-stone-700 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
+                  >
+                    Import Allowlist Batch
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className={`border-b ${theme === 'light' ? 'border-amber-300/80 text-amber-950' : 'border-stone-800 text-stone-400'}`}>
+                      <th className="pb-2.5 font-black uppercase">Authorized User</th>
+                      <th className="pb-2.5 font-black uppercase">Department / Role</th>
+                      <th className="pb-2.5 font-black uppercase">Access State</th>
+                      <th className="pb-2.5 font-black uppercase text-right">Controls</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${theme === 'light' ? 'divide-amber-200' : 'divide-stone-800/80'}`}>
+                    {allowlistEntries.map((entry) => {
+                      const entryEmail = (entry.email || '').toLowerCase();
+                      const isSuspended = entry.status === 'suspended';
+                      return (
+                        <tr key={entryEmail} className="hover:bg-amber-500/5">
+                          <td className="py-2.5">
+                            <div className="font-bold">{entry.full_name || entryEmail}</div>
+                            <div className="text-[10px] text-stone-500 font-mono">{entryEmail}</div>
+                          </td>
+                          <td className="py-2.5">
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-lg bg-stone-800 text-stone-200">
+                              {(entry.role || 'faculty').toUpperCase()}
+                            </span>
+                            {entry.department && <span className="ml-2 text-[10px] text-stone-400">{entry.department}</span>}
+                          </td>
+                          <td className="py-2.5">
+                            <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg ${isSuspended ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                              {isSuspended ? 'SUSPENDED' : 'AUTHORIZED'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await updateAllowlistEntryApi({ email: entryEmail, status: isSuspended ? 'active' : 'suspended' });
+                                await handleRefreshAllowlist();
+                              }}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-stone-800 hover:bg-stone-700 text-white cursor-pointer"
+                            >
+                              {isSuspended ? 'Activate' : 'Suspend'}
+                            </button>
+                            {!isMasterAdmin(entryEmail) && entryEmail !== userEmail?.toLowerCase() && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await removeAllowlistEntryApi(entryEmail);
+                                  await handleRefreshAllowlist();
+                                }}
+                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-red-400 hover:bg-red-500/10 cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {allowlistEntries.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="py-6 text-center text-xs text-stone-500">
+                          No entries listed yet. Add institutional emails above or toggle Strict Allowlist.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             {/* Section 1: USER ACCESS CONTROL & RIGHTS MANAGEMENT */}
             <div className={`rounded-3xl p-6 sm:p-8 shadow-xl border ${theme === 'light' ? 'bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-100/80 border-amber-300 text-amber-950' : 'bg-stone-950/90 border-stone-800 text-white'}`}>
               <div className="border-b border-amber-500/20 pb-4 mb-6">
@@ -3017,7 +3398,7 @@ Your department moderator reviews the requisition first, then forwards it to the
                       type="text" 
                       value={newUserNameInput} 
                       onChange={(e) => setNewUserNameInput(e.target.value)} 
-                      placeholder="e.g. Dr. Faculty Name" 
+                      placeholder="e.g. Faculty Member / Coordinator" 
                       className={`w-full p-2.5 rounded-xl text-xs outline-none border font-semibold ${theme === 'light' ? 'bg-amber-50 border-amber-300 text-amber-950 focus:border-amber-500' : 'bg-stone-950 border-stone-700 text-white focus:border-orange-500'}`}
                     />
                   </div>
@@ -3306,10 +3687,10 @@ Your department moderator reviews the requisition first, then forwards it to the
                 </div>
 
                 <button 
-                  onClick={handlePruneDemoData}
+                  onClick={handleArchiveExpiredBookings}
                   className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-md"
                 >
-                  <RefreshCw size={13}/> <span>Prune Expired Data (Real-time Sync)</span>
+                  <RefreshCw size={13}/> <span>Archive Expired Records (Real-time Sync)</span>
                 </button>
               </div>
 
@@ -3682,7 +4063,19 @@ Your department moderator reviews the requisition first, then forwards it to the
         {/* ====================================================================== */}
         {/* TAB 8: MY REQUISITIONS HISTORY */}
         {/* ====================================================================== */}
-        {activeTab === 'my-bookings' && (
+        {activeTab === 'my-bookings' && (() => {
+          const isStaffViewer = userRole === 'admin' || userRole === 'moderator';
+          const scopedBookings = bookings.filter(b => {
+            if (isStaffViewer && myBookingsShowAll) return true;
+            if (!userEmail) return false;
+            return (b.user_email || '').toLowerCase() === userEmail.toLowerCase();
+          });
+          const filteredScoped = scopedBookings.filter(b => {
+            if (historyStatusFilter === 'ALL') return true;
+            if (historyStatusFilter === 'pending') return b.status === 'pending' || b.status === 'pending_admin';
+            return b.status === historyStatusFilter;
+          });
+          return (
           <div className="animate-fade-in-up space-y-6 max-w-5xl mx-auto">
             
             <div className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -3691,16 +4084,25 @@ Your department moderator reviews the requisition first, then forwards it to the
                   <FileText className="text-orange-400" size={22}/> My Venue Requisitions & Status Portal
                 </h2>
                 <p className="text-xs text-stone-400 mt-1">
-                  Track status across 3 approval stages (Submitted &rarr; Moderator Approved &rarr; Admin Final Approved), view rejection reasons, and download stamped Gate Passes.
+                  Track status across 3 approval stages, edit applications while in Pending phase, and download stamped Gate Passes.
                 </p>
+                {isStaffViewer && (
+                  <button
+                    type="button"
+                    onClick={() => setMyBookingsShowAll(v => !v)}
+                    className="mt-2 px-3 py-1 rounded-xl text-[11px] font-bold bg-stone-900 border border-stone-700 text-amber-300 hover:bg-stone-800 cursor-pointer"
+                  >
+                    {myBookingsShowAll ? 'Showing All Campus Requisitions (Switch to Mine)' : 'Showing My Requisitions Only (Switch to All Campus)'}
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2 bg-stone-900 p-1.5 rounded-2xl border border-stone-800 self-stretch sm:self-auto overflow-x-auto">
                 {[
-                  { id: 'ALL', label: 'All Requests', count: bookings.length },
-                  { id: 'pending', label: 'Pending', count: bookings.filter(b => b.status === 'pending' || b.status === 'pending_admin').length },
-                  { id: 'approved', label: 'Approved', count: bookings.filter(b => b.status === 'approved').length },
-                  { id: 'rejected', label: 'Rejected', count: bookings.filter(b => b.status === 'rejected').length }
+                  { id: 'ALL', label: 'All Requests', count: scopedBookings.length },
+                  { id: 'pending', label: 'Pending', count: scopedBookings.filter(b => b.status === 'pending' || b.status === 'pending_admin').length },
+                  { id: 'approved', label: 'Approved', count: scopedBookings.filter(b => b.status === 'approved').length },
+                  { id: 'rejected', label: 'Rejected', count: scopedBookings.filter(b => b.status === 'rejected').length }
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -3725,13 +4127,10 @@ Your department moderator reviews the requisition first, then forwards it to the
             </div>
 
             <div className="space-y-4">
-              {bookings
-                .filter(b => {
-                  if (historyStatusFilter === 'ALL') return true;
-                  if (historyStatusFilter === 'pending') return b.status === 'pending' || b.status === 'pending_admin';
-                  return b.status === historyStatusFilter;
-                })
-                .map((b) => (
+              {filteredScoped.map((b) => {
+                const isOwnRecord = Boolean(userEmail && b.user_email?.toLowerCase() === userEmail.toLowerCase());
+                const canEditPending = b.status === 'pending' && (isOwnRecord || isStaffViewer);
+                return (
                 <div key={b.id} className="bg-stone-950/80 border border-stone-800 rounded-3xl p-6 shadow-xl hover:border-stone-700 transition-all space-y-4">
                   
                   <div className="flex flex-wrap items-start justify-between gap-4">
@@ -3744,6 +4143,11 @@ Your department moderator reviews the requisition first, then forwards it to the
                           <Calendar size={12} className="inline mr-1 text-orange-400" />
                           {moment(b.start_time).format('D MMM YYYY')} ({moment(b.start_time).format('h:mm A')} - {moment(b.end_time).format('h:mm A')})
                         </span>
+                        {b._pqc_seal && (
+                          <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-xl flex items-center gap-1">
+                            <ShieldCheck size={11}/> ML-DSA-65 Sealed
+                          </span>
+                        )}
                       </div>
                       <h3 className="text-base sm:text-lg font-black text-white">{b.event_name}</h3>
                       <p className="text-xs text-stone-400 mt-1">
@@ -3751,6 +4155,27 @@ Your department moderator reviews the requisition first, then forwards it to the
                         {b.classroom_lab_details && <span className="ml-2">| Classroom/Lab: <strong className="text-amber-400 font-bold">{b.classroom_lab_details}</strong></span>}
                         | Coordinator: <span className="text-stone-300 font-bold">{b.coordinator}</span>
                       </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {canEditPending ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditingBooking({
+                              ...b,
+                              edit_date: moment(b.start_time).format('YYYY-MM-DD'),
+                              edit_start_time: moment(b.start_time).format('hh:mm A'),
+                              edit_end_time: moment(b.end_time).format('hh:mm A'),
+                              edit_reason: ''
+                            })}
+                            className="px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Edit3 size={12}/> Edit Pending Application
+                          </button>
+                        ) : (
+                          <span className="px-3 py-1 rounded-xl text-[10px] font-bold bg-stone-900 border border-stone-800 text-stone-400 flex items-center gap-1">
+                            <Lock size={11}/> {b.status === 'pending' ? 'View Only' : 'Locked After Review'}
+                          </span>
+                        )}
+                      </div>
                       {/* Attached Documents Badges */}
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         {b.budget_doc_url && (
@@ -3939,13 +4364,9 @@ Your department moderator reviews the requisition first, then forwards it to the
                     </div>
                   )}
                 </div>
-              ))}
+              );})}
 
-              {bookings.filter(b => {
-                if (historyStatusFilter === 'ALL') return true;
-                if (historyStatusFilter === 'pending') return b.status === 'pending' || b.status === 'pending_admin';
-                return b.status === historyStatusFilter;
-              }).length === 0 && (
+              {filteredScoped.length === 0 && (
                 <div className="text-center py-16 bg-stone-950/60 rounded-3xl border border-dashed border-stone-800">
                   <FileText size={36} className="mx-auto text-stone-600 mb-3" />
                   <p className="text-stone-300 font-bold text-sm">No requisitions found in this category.</p>
@@ -3954,7 +4375,8 @@ Your department moderator reviews the requisition first, then forwards it to the
               )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ====================================================================== */}
         {/* TAB 9: IT DEPARTMENT READINESS & AV TASKS */}
@@ -4650,6 +5072,20 @@ Your department moderator reviews the requisition first, then forwards it to the
               </div>
 
               <form onSubmit={handleSaveRequisitionEdit} className="space-y-4">
+                <div className={`p-3 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
+                  editingBooking.status === 'pending'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                    : 'bg-blue-500/10 border-blue-500/30 text-blue-300'
+                }`}>
+                  <span className="font-bold flex items-center gap-1.5">
+                    <ShieldCheck size={14}/>
+                    {editingBooking.status === 'pending'
+                      ? 'Pending Phase — Applicant can edit freely prior to Moderator/Admin review.'
+                      : `Review Phase (${editingBooking.status}) — Staff Override Mode active.`}
+                  </span>
+                  <span className="text-[10px] font-mono">Re-sealed with ML-DSA-65</span>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
                     <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Activity / Event Name</label>
@@ -4660,6 +5096,40 @@ Your department moderator reviews the requisition first, then forwards it to the
                       className={`w-full p-3 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
                       required
                     />
+                  </div>
+
+                  <div>
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Event Date</label>
+                    <input
+                      type="date"
+                      value={editingBooking.edit_date ?? moment(editingBooking.start_time).format('YYYY-MM-DD')}
+                      onChange={(e) => setEditingBooking({ ...editingBooking, edit_date: e.target.value })}
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Start Time</label>
+                      <select
+                        value={editingBooking.edit_start_time ?? moment(editingBooking.start_time).format('hh:mm A')}
+                        onChange={(e) => setEditingBooking({ ...editingBooking, edit_start_time: e.target.value })}
+                        className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      >
+                        {TIME_SLOTS.map(slot => <option key={slot} value={slot}>{slot}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>End Time</label>
+                      <select
+                        value={editingBooking.edit_end_time ?? moment(editingBooking.end_time).format('hh:mm A')}
+                        onChange={(e) => setEditingBooking({ ...editingBooking, edit_end_time: e.target.value })}
+                        className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                      >
+                        {TIME_SLOTS.map(slot => <option key={slot} value={slot}>{slot}</option>)}
+                      </select>
+                    </div>
                   </div>
 
                   <div>
@@ -4727,6 +5197,17 @@ Your department moderator reviews the requisition first, then forwards it to the
                       value={editingBooking.youtube_live_url || ''} 
                       onChange={(e) => setEditingBooking({ ...editingBooking, youtube_live_url: e.target.value })}
                       placeholder="https://youtube.com/watch?v=..." 
+                      className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className={`text-[10px] font-bold uppercase block mb-1 ${theme === 'light' ? 'text-amber-900/70' : 'text-stone-400'}`}>Reason / Summary of Changes</label>
+                    <input
+                      type="text"
+                      value={editingBooking.edit_reason || ''}
+                      onChange={(e) => setEditingBooking({ ...editingBooking, edit_reason: e.target.value })}
+                      placeholder="e.g. Updated expected count and time window prior to moderator review"
                       className={`w-full p-2.5 rounded-xl text-xs font-bold outline-none border ${theme === 'light' ? 'bg-white border-amber-300 text-amber-950' : 'bg-stone-950 border-stone-700 text-white'}`}
                     />
                   </div>

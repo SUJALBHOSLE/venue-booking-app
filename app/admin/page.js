@@ -9,7 +9,7 @@ import dynamic from 'next/dynamic';
 import { 
   ShieldCheck, LogOut, CheckCircle, XCircle, Clock, Calendar, MapPin, User, Users, 
   Filter, ChevronDown, ChevronUp, Zap, FileText, Download, Hash, CheckSquare, 
-  Wrench, Send, AlertTriangle, FileCheck, Layers, Sparkles, Palette, RefreshCw, Trash2, Edit3
+  Wrench, Send, AlertTriangle, FileCheck, Layers, Sparkles, Palette, RefreshCw, Trash2, Edit3, Lock, KeyRound
 } from 'lucide-react';
 import moment from 'moment';
 import { generateGatePass } from '@/utils/generatePDF';
@@ -28,7 +28,14 @@ import {
 import {
   fetchAuthTracesFromSupabase,
   getLocalAuthTraces,
-  getSupabaseAuthSyncStatus
+  getSupabaseAuthSyncStatus,
+  fetchAllowlistFromApi,
+  addAllowlistEntriesApi,
+  updateAllowlistEntryApi,
+  toggleStrictAllowlistApi,
+  removeAllowlistEntryApi,
+  getLocalAllowlist,
+  getLocalStrictAllowlist
 } from '@/lib/authFallback';
 import DepartmentTaskModal from '@/components/DepartmentTaskModal';
 import ThemeStudioModal from '@/components/ThemeStudioModal';
@@ -58,6 +65,18 @@ export default function AdminDashboard() {
   const [newUserNameInput, setNewUserNameInput] = useState('');
   const [newUserRoleInput, setNewUserRoleInput] = useState('faculty');
   const [currentUserEmail, setCurrentUserEmail] = useState('');
+
+  // V-Office Allowlist & PQC State
+  const [allowlistEntries, setAllowlistEntries] = useState([]);
+  const [strictAllowlist, setStrictAllowlist] = useState(true);
+  const [allowlistEmailInput, setAllowlistEmailInput] = useState('');
+  const [allowlistNameInput, setAllowlistNameInput] = useState('');
+  const [allowlistRoleInput, setAllowlistRoleInput] = useState('faculty');
+  const [allowlistDeptInput, setAllowlistDeptInput] = useState('IT / CS');
+  const [allowlistBulkInput, setAllowlistBulkInput] = useState('');
+  const [allowlistBusy, setAllowlistBusy] = useState(false);
+  const [allowlistFeedback, setAllowlistFeedback] = useState('');
+  const [quantumStatus, setQuantumStatus] = useState(null);
   const [currentUserRole, setCurrentUserRole] = useState('');
   const [adminEditingProfileModal, setAdminEditingProfileModal] = useState(null);
   const [authTraces, setAuthTraces] = useState([]);
@@ -84,6 +103,7 @@ export default function AdminDashboard() {
     setUserProfiles(getAllUserProfiles());
     loadAuthTraces();
     syncUserRolesFromSupabase();
+    loadAllowlistAndPqc();
 
     // Resolve current user session email & role strictly from ACL
     const sessionEmail = (typeof window !== 'undefined' ? (sessionStorage.getItem('userEmail') || localStorage.getItem('userEmail') || '') : '').trim().toLowerCase();
@@ -141,22 +161,36 @@ export default function AdminDashboard() {
     setAuthSyncStatus(syncStatus);
   };
 
+  const loadAllowlistAndPqc = async () => {
+    setAllowlistEntries(getLocalAllowlist());
+    setStrictAllowlist(getLocalStrictAllowlist());
+    const [allowRes, pqcRes] = await Promise.all([
+      fetchAllowlistFromApi().catch(() => null),
+      fetch('/api/security/quantum-status').then((r) => r.json()).catch(() => null)
+    ]);
+    if (allowRes && Array.isArray(allowRes.entries)) {
+      setAllowlistEntries(allowRes.entries);
+      setStrictAllowlist(Boolean(allowRes.strictAllowlist));
+    }
+    if (pqcRes) setQuantumStatus(pqcRes);
+  };
+
   const fetchBookings = async () => {
     setLoading(true);
     const localSaved = getUnifiedLocalBookings();
     try {
-      const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
-      if (!error && data && data.length > 0) {
+      const apiRes = await fetch('/api/bookings?scope=all', { credentials: 'include' });
+      const apiPayload = await apiRes.json().catch(() => ({}));
+      const remoteRows = apiRes.ok && Array.isArray(apiPayload.bookings) ? apiPayload.bookings : null;
+
+      if (remoteRows && remoteRows.length > 0) {
         const combinedMap = new Map();
         localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
-        data.forEach(rawRow => {
+        remoteRows.forEach(rawRow => {
           const b = normalizeBookingRecord(rawRow);
           const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
-          if (localIdKey && combinedMap.has(localIdKey)) {
-            combinedMap.delete(localIdKey);
-          }
-          const localMatch = combinedMap.get(String(b.id));
-          combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
+          if (localIdKey && combinedMap.has(localIdKey)) combinedMap.delete(localIdKey);
+          combinedMap.set(String(b.id), b);
         });
         const merged = Array.from(combinedMap.values()).sort(
           (a, b) => new Date(b.created_at || b.start_time || 0) - new Date(a.created_at || a.start_time || 0)
@@ -164,7 +198,27 @@ export default function AdminDashboard() {
         setBookings(merged);
         saveUnifiedLocalBookings(merged);
       } else {
-        setBookings(localSaved);
+        const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false });
+        if (!error && data && data.length > 0) {
+          const combinedMap = new Map();
+          localSaved.forEach(b => combinedMap.set(String(b.id), normalizeBookingRecord(b)));
+          data.forEach(rawRow => {
+            const b = normalizeBookingRecord(rawRow);
+            const localIdKey = b.items?._meta?.local_id ? String(b.items._meta.local_id) : null;
+            if (localIdKey && combinedMap.has(localIdKey)) {
+              combinedMap.delete(localIdKey);
+            }
+            const localMatch = combinedMap.get(String(b.id));
+            combinedMap.set(String(b.id), normalizeBookingRecord({ ...b, ...(localMatch || {}) }));
+          });
+          const merged = Array.from(combinedMap.values()).sort(
+            (a, b) => new Date(b.created_at || b.start_time || 0) - new Date(a.created_at || a.start_time || 0)
+          );
+          setBookings(merged);
+          saveUnifiedLocalBookings(merged);
+        } else {
+          setBookings(localSaved);
+        }
       }
     } catch (e) {
       setBookings(localSaved);
@@ -781,6 +835,221 @@ export default function AdminDashboard() {
         {/* ======================================================== */}
         {activeTab === 'users' && (
           <div className="space-y-6">
+
+            {/* V-Office Authorized Allowlist & Post-Quantum Encryption Status */}
+            <div className="bg-slate-900/90 border border-emerald-500/30 rounded-3xl p-6 shadow-xl space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div>
+                  <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
+                    <KeyRound size={18} className="text-emerald-400" /> V-Office Authorized Portal Allowlist &amp; PQC Shield
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Restrict portal registration and sign-in strictly to authorized institutional emails. Sessions and bookings are sealed with NIST ML-KEM-768 + ML-DSA-65.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={allowlistBusy}
+                    onClick={async () => {
+                      const next = !strictAllowlist;
+                      setAllowlistBusy(true);
+                      await toggleStrictAllowlistApi(next);
+                      setStrictAllowlist(next);
+                      setAllowlistFeedback(next ? 'Strict V-Office Allowlist ENFORCED.' : 'Open Institutional Domain mode enabled.');
+                      setAllowlistBusy(false);
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border flex items-center gap-1.5 cursor-pointer ${
+                      strictAllowlist
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    }`}
+                  >
+                    <Lock size={13} /> {strictAllowlist ? 'Strict Allowlist: ON' : 'Open Domain Mode: ON'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={allowlistBusy}
+                    onClick={loadAllowlistAndPqc}
+                    className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw size={13} /> Sync
+                  </button>
+                </div>
+              </div>
+
+              {quantumStatus && (
+                <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
+                  <span className="font-bold flex items-center gap-2">
+                    <ShieldCheck size={15} /> Zero-Tolerance Quantum Encryption: {quantumStatus.standards?.kem} + {quantumStatus.standards?.signature} + {quantumStatus.standards?.symmetric}
+                  </span>
+                  <span className="font-mono text-[10px] text-emerald-400/90">
+                    KEM: {quantumStatus.keyFingerprints?.kem} &bull; DSA: {quantumStatus.keyFingerprints?.dsa}
+                  </span>
+                </div>
+              )}
+
+              {allowlistFeedback && (
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs font-bold text-amber-300">
+                  {allowlistFeedback}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!allowlistEmailInput.trim()) return;
+                    setAllowlistBusy(true);
+                    const res = await addAllowlistEntriesApi({
+                      entries: [{ email: allowlistEmailInput.trim().toLowerCase(), full_name: allowlistNameInput.trim(), role: allowlistRoleInput, department: allowlistDeptInput }],
+                      defaultRole: allowlistRoleInput,
+                      department: allowlistDeptInput
+                    });
+                    setAllowlistEmailInput('');
+                    setAllowlistNameInput('');
+                    setAllowlistFeedback(res.success ? `Added ${res.count} institutional account(s) to V-Office Allowlist.` : res.error);
+                    await loadAllowlistAndPqc();
+                    setAllowlistBusy(false);
+                  }}
+                  className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-2.5"
+                >
+                  <p className="text-xs font-black text-white uppercase tracking-wider">Authorize Institutional Email</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="email"
+                      value={allowlistEmailInput}
+                      onChange={(e) => setAllowlistEmailInput(e.target.value)}
+                      placeholder="user@vsit.edu.in"
+                      required
+                      className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={allowlistNameInput}
+                      onChange={(e) => setAllowlistNameInput(e.target.value)}
+                      placeholder="Full Name"
+                      className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none"
+                    />
+                    <select
+                      value={allowlistRoleInput}
+                      onChange={(e) => setAllowlistRoleInput(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none"
+                    >
+                      {ROLE_OPTIONS.filter(opt => opt.value !== 'admin' || isMasterAdmin(currentUserEmail)).map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={allowlistDeptInput}
+                      onChange={(e) => setAllowlistDeptInput(e.target.value)}
+                      placeholder="Department"
+                      className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={allowlistBusy}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    Add to V-Office Allowlist
+                  </button>
+                </form>
+
+                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                  <p className="text-xs font-black text-white uppercase tracking-wider">Bulk Roster Import</p>
+                  <textarea
+                    rows={3}
+                    value={allowlistBulkInput}
+                    onChange={(e) => setAllowlistBulkInput(e.target.value)}
+                    placeholder="faculty1@vsit.edu.in, coordinator@vidyalankar.org"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={allowlistBusy}
+                    onClick={async () => {
+                      const list = allowlistBulkInput.split(/[\s,;]+/).map(s => s.trim().toLowerCase()).filter(s => s.includes('@'));
+                      if (list.length === 0) return setAllowlistFeedback('Enter valid comma or newline-separated institutional emails.');
+                      setAllowlistBusy(true);
+                      const res = await addAllowlistEntriesApi({ entries: list, defaultRole: allowlistRoleInput, department: allowlistDeptInput });
+                      setAllowlistBulkInput('');
+                      setAllowlistFeedback(`Imported ${res.count || list.length} authorized email(s).`);
+                      await loadAllowlistAndPqc();
+                      setAllowlistBusy(false);
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    Bulk Import Emails
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400">
+                      <th className="pb-2 font-black uppercase">Authorized Account</th>
+                      <th className="pb-2 font-black uppercase">Role &amp; Dept</th>
+                      <th className="pb-2 font-black uppercase">Status</th>
+                      <th className="pb-2 font-black uppercase text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80">
+                    {allowlistEntries.map((entry) => {
+                      const emailKey = (entry.email || '').toLowerCase();
+                      const suspended = entry.status === 'suspended';
+                      return (
+                        <tr key={emailKey}>
+                          <td className="py-2.5">
+                            <div className="font-bold text-white">{entry.full_name || emailKey}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">{emailKey}</div>
+                          </td>
+                          <td className="py-2.5">
+                            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 text-[10px] font-bold uppercase">{entry.role || 'faculty'}</span>
+                            {entry.department && <span className="ml-2 text-[10px] text-slate-400">{entry.department}</span>}
+                          </td>
+                          <td className="py-2.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${suspended ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                              {suspended ? 'SUSPENDED' : 'ACTIVE'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await updateAllowlistEntryApi({ email: emailKey, status: suspended ? 'active' : 'suspended' });
+                                await loadAllowlistAndPqc();
+                              }}
+                              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              {suspended ? 'Activate' : 'Suspend'}
+                            </button>
+                            {!isMasterAdmin(emailKey) && emailKey !== currentUserEmail && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await removeAllowlistEntryApi(emailKey);
+                                  await loadAllowlistAndPqc();
+                                }}
+                                className="px-2 py-1 rounded text-red-400 hover:bg-red-500/10 text-[10px] font-bold cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {allowlistEntries.length === 0 && (
+                      <tr><td colSpan={4} className="py-6 text-center text-slate-500 text-xs">No allowlist entries cached yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
             
             {/* Add / Grant Role Card */}
             <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl">

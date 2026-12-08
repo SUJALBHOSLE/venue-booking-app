@@ -9,12 +9,13 @@ import {
   checkServerRateLimit,
   recordServerFailedAttempt,
   clearServerRateLimit,
-  getAllowedDomains
+  getAllowedDomains,
+  checkUserAllowlistStatus
 } from '@/lib/serverAuth';
 
 export async function POST(req) {
   try {
-    const { identifier, password, localUserBackup } = await req.json();
+    const { identifier, password, localUserBackup, clientAllowlistEntry, clientStrictFlag } = await req.json();
     const parsed = parseIdentifierServer(identifier);
 
     if (!parsed.cleanUsername || !password) {
@@ -37,6 +38,27 @@ export async function POST(req) {
     }
 
     const sb = getServerSupabase();
+
+    // Enforce V-Office Authorized Portal Allowlist
+    const allowCheck = await checkUserAllowlistStatus(sb, parsed.email, { clientAllowlistEntry, clientStrictFlag });
+    if (!allowCheck.allowed) {
+      await recordServerAuthTrace(sb, {
+        eventType: 'ACCESS_DENIED_UNLISTED',
+        username: parsed.cleanUsername,
+        email: parsed.email,
+        fullName: parsed.fullName,
+        role: 'unauthorized',
+        authMethod: 'portal_auth',
+        status: 'failed',
+        details: allowCheck.reason || 'Blocked by V-Office Authorized Allowlist',
+        userAgent: req.headers.get('user-agent') || ''
+      });
+      return NextResponse.json(
+        { success: false, error: allowCheck.reason },
+        { status: 403 }
+      );
+    }
+
     let userRecord = null;
     let schemaMissing = false;
 

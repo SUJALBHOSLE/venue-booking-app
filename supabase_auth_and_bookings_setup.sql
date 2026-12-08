@@ -151,3 +151,81 @@ CREATE POLICY "Allow portal delete venues"
   ON public.venues FOR DELETE
   TO anon, authenticated
   USING (true);
+
+ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS capacity INTEGER DEFAULT 100;
+ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS location TEXT DEFAULT 'Campus Premises';
+ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Available';
+ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS tech JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.venues ADD COLUMN IF NOT EXISTS image_url TEXT;
+
+-- 6. V-Office Style Authorized Portal Allowlist (Prevents Unwanted Users)
+CREATE TABLE IF NOT EXISTS public.authorized_users (
+  email TEXT PRIMARY KEY,
+  full_name TEXT,
+  department TEXT,
+  designation TEXT,
+  role TEXT NOT NULL DEFAULT 'faculty',
+  status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'suspended'
+  added_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.authorized_users ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow portal select authorized_users" ON public.authorized_users;
+CREATE POLICY "Allow portal select authorized_users"
+  ON public.authorized_users FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow portal insert authorized_users" ON public.authorized_users;
+CREATE POLICY "Allow portal insert authorized_users"
+  ON public.authorized_users FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal update authorized_users" ON public.authorized_users;
+CREATE POLICY "Allow portal update authorized_users"
+  ON public.authorized_users FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal delete authorized_users" ON public.authorized_users;
+CREATE POLICY "Allow portal delete authorized_users"
+  ON public.authorized_users FOR DELETE
+  TO anon, authenticated
+  USING (true);
+
+-- 7. Portal Security Settings (Strict Allowlist Toggle & Quantum Policy)
+CREATE TABLE IF NOT EXISTS public.portal_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.portal_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow portal select portal_settings" ON public.portal_settings;
+CREATE POLICY "Allow portal select portal_settings"
+  ON public.portal_settings FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow portal upsert portal_settings" ON public.portal_settings;
+CREATE POLICY "Allow portal upsert portal_settings"
+  ON public.portal_settings FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow portal update portal_settings" ON public.portal_settings;
+CREATE POLICY "Allow portal update portal_settings"
+  ON public.portal_settings FOR UPDATE
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+INSERT INTO public.portal_settings (key, value)
+VALUES ('security_policy', '{"strict_allowlist": true, "quantum_encryption": "ML-KEM-768+AES-256-GCM+ML-DSA-65"}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
